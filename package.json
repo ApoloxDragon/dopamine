@@ -147,6 +147,8 @@
         },
         "external-editor": {
             "tmp": "^0.2.6"
-        }
+        },
+        "cross-spawn@^6": "^6.0.7",
+        "cross-spawn@^7": "^7.1.2"
     }
 }

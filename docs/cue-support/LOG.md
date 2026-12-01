@@ -429,3 +429,6 @@ None of this replaces trying it in the app with real albums: see "Testing in the
 
 - **2026-11-28** · `Note` · Plan: sync between your own Dopamine installs (D21, 3.5)
     - Local network only, peer to peer, flexible for power users; stronger devices take the heavy jobs (song cache, scans, hashes, covers).
+
+- **2026-12-01** · `Fixed` · Merge of everything into apolox-master: gates green
+    - cross-spawn 6.0.6/7.0.6 -> 6.0.10/7.1.2 (npm overrides; build tools only, critical Windows advisories 1250822/1250823 published since the last check); 4 lint errors from 3.3.4 fixed (nickname regex written with escapes, String(userId)); audit baseline updated (glob fixed). try-fix.sh: all gates pass.
