@@ -426,3 +426,6 @@ None of this replaces trying it in the app with real albums: see "Testing in the
 
 - **2026-11-28** · `Tooling` · Workflow: apolox-dev for development, apolox-master for releases; dev builds
     - apoloxChannel in package.json (dev unless release.yml sets release); DevBuild.isActive gates the startup warning, About label, developer options (extra logging: Logger.debug, worker flag). Safeguards: check-release-channel.js before and after building, release only from apolox-master, tests. docs/dev-builds.md.
+
+- **2026-11-28** · `Note` · Plan: sync between your own Dopamine installs (D21, 3.5)
+    - Local network only, peer to peer, flexible for power users; stronger devices take the heavy jobs (song cache, scans, hashes, covers).
