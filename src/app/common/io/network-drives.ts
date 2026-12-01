@@ -355,7 +355,7 @@ export class NetworkDrives {
     }
 
     private gvfsRoot(): string {
-        return `/run/user/${this.userId}/gvfs`;
+        return `/run/user/${String(this.userId)}/gvfs`;
     }
 
     private safeList(folder: string): string[] {

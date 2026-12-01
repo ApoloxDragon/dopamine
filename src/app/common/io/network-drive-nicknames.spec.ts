@@ -51,7 +51,8 @@ describe('NetworkDriveNicknames', () => {
         const name = nicknames().get(guest)!;
         expect(name.startsWith('Home server x')).toBe(true);
         expect(name.length).toBeLessThanOrEqual(NetworkDriveNicknames.maximumLength);
-        expect(name).not.toMatch(/[\u0000-\u001f‮]/);
+        // eslint-disable-next-line no-control-regex -- checking that control characters were removed
+        expect(name).not.toMatch(/[\u0000-\u001f\u202e]/);
     });
 
     it('should keep HTML-looking names as plain text', () => {
