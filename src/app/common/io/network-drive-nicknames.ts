@@ -23,7 +23,8 @@ export class NetworkDriveNicknames {
     /** Trimmed, without control characters, at most 60 characters; '' when nothing is left. */
     public static clean(nickname: string | undefined): string {
         return (nickname ?? '')
-            .replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, '')
+            // eslint-disable-next-line no-control-regex -- removing control and direction characters is the point here
+            .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '')
             .replace(/\s+/g, ' ')
             .trim()
             .slice(0, NetworkDriveNicknames.maximumLength)

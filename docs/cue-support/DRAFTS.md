@@ -238,7 +238,7 @@ server required.
 **What syncs** (each on or off, and per direction: both ways / send only / receive only):
 - likes and dislikes (songs, albums, artists), ratings, play counts, listening history and detailed statistics;
 - playlists, network drive nicknames; optionally settings and equalizer presets;
-- "continue here": hand the queue and position over to another computer.
+- **"Continue on this PC" (in the first version):** hand the queue, the song and the position over to another computer.
 Songs are matched by what they are (album key, title, duration, optionally a hash of the audio), never by path: the
 same album is `/mnt/storage/...` on one computer and a gvfs folder on another.
 
@@ -272,7 +272,9 @@ change log as JSON, a per-peer view of what was sent and received.
 
 Open questions for the owner:
 1. Which computers would take part, and are they all Linux?
-2. Should "continue here" (moving playback between computers) be in the first version?
+2. ~~Should "continue here" be in the first version?~~ **Yes** (owner, 2026-12-01): "Continue on this PC" moves the
+   queue, the song and the position from one computer to another; the first one pauses (or keeps playing, a power-user
+   choice).
 3. Is the always-on home server running Dopamine itself (headless helper), or only serving the files?
 Effort: large and high (network server, migration, merge logic); its own PRs: discovery + pairing, then each sync part,
 then heavy-job delegation.

@@ -424,7 +424,11 @@ None of this replaces trying it in the app with real albums: see "Testing in the
 - **2026-11-28** · `Changed` · 3.3.4: quicker tab switches
     - longListLoadDelayMilliseconds 500 -> 100, shortListLoadDelayMilliseconds 50 -> 0 (data loads in <20 ms per the owner's log). Keeping tabs alive is listed in PROJECT-OVERVIEW section 8.
 
-- **2026-11-28** · `Note` · Plan: sync between your own Dopamine installs (D21, 3.5)
-    - Local network only, peer to peer, flexible for power users; stronger devices take the heavy jobs (song cache, scans, hashes, covers).
 - **2026-11-28** · `Tooling` · Workflow: apolox-dev for development, apolox-master for releases; dev builds
     - apoloxChannel in package.json (dev unless release.yml sets release); DevBuild.isActive gates the startup warning, About label, developer options (extra logging: Logger.debug, worker flag). Safeguards: check-release-channel.js before and after building, release only from apolox-master, tests. docs/dev-builds.md.
+
+- **2026-11-28** · `Note` · Plan: sync between your own Dopamine installs (D21, 3.5)
+    - Local network only, peer to peer, flexible for power users; stronger devices take the heavy jobs (song cache, scans, hashes, covers).
+
+- **2026-12-01** · `Fixed` · Merge of everything into apolox-master: gates green
+    - cross-spawn 6.0.6/7.0.6 -> 6.0.10/7.1.2 (npm overrides; build tools only, critical Windows advisories 1250822/1250823 published since the last check); 4 lint errors from 3.3.4 fixed (nickname regex written with escapes, String(userId)); audit baseline updated (glob fixed). try-fix.sh: all gates pass.
