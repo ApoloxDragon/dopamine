@@ -18,8 +18,9 @@ What a new session needs to know without finding it out again. Facts that took t
    is on again. Most likely GitHub did it to save compute on an idle fork, as in November; sessions cannot read the setting. If
    it happens again: the banner on the Actions tab, then Settings → Actions → General, then GitHub Support. Since then "Merge
    builds" is Linux only and nothing runs on a schedule: keep it that way.
-2. **Windows and Mac builds of 3.4.0 were never built.** Run "Nightly builds" on the pull request's branch (every platform, by
-   hand, only uploads test installers) before merging, and before every release.
+2. **3.4.0 builds on every platform** (run 51006002272, commit 483d3ac8, 2026-12-22: Linux, Arch, both Macs, Windows, with the unit
+   tests on each). The installers were built, not started. Its checksum step failed and was fixed after; not run again to save
+   compute. Run "Nightly builds" (by hand, about an hour of compute) again only after dependency or build changes.
 3. Not testable in a session: a real network share (gvfs), real Discord, sound, GNOME media controls.
 4. Old branches to delete (below); sessions are not allowed to.
 

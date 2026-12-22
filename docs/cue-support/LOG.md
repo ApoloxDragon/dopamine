@@ -449,3 +449,6 @@ None of this replaces trying it in the app with real albums: see "Testing in the
 
 - **2026-12-22** · `Fixed` · npm ci failed on CI (tar 8 with node-gyp 12)
     - "extract needs input or file" while unpacking the Node headers; not seen in sessions (install scripts skipped, headers cached). node-gyp pinned to 13, try-fix.sh has a clean-install step.
+
+- **2026-12-22** · `Fixed` · Nightly builds: checksum step
+    - The merge kept both ways of passing the Windows installer (ours: separate upload, upstream's: unpack the .7z), so 7z asked to overwrite and aborted. Upstream's way kept.

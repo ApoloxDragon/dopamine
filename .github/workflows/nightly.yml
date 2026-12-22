@@ -257,12 +257,6 @@ jobs:
               run: npm run test
             - name: Build
               run: npm run electron:windows
-            - name: Upload Windows installer for checksums
-              uses: actions/upload-artifact@v4
-              with:
-                  name: dopamine-nightly-windows-installer
-                  path: release/Dopamine-*.exe
-                  if-no-files-found: error
             # Use built-in 7zip (already installed on the runner)
             - name: Create 7z Archive
               shell: powershell
@@ -293,6 +287,7 @@ jobs:
               with:
                   path: build-artifacts
                   pattern: dopamine-nightly-*
+            # The Windows job only uploads the .7z. (Also uploading the .exe made this step stop: the file was already there.)
             - name: Extract Windows installer for checksums
               run: 7z e build-artifacts/dopamine-nightly-win/dopamine-nightly-win.7z -obuild-artifacts/dopamine-nightly-windows-installer
             - name: Generate release checksums
