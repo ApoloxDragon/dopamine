@@ -105,10 +105,36 @@ export class FolderService implements FolderServiceBase {
         }
 
         for (const subfolderPath of subfolderPaths) {
+            if (await this.isOwnDataFolderAsync(subfolderPath)) {
+                continue;
+            }
+
             subfolders.push(new SubfolderModel(subfolderPath, false));
         }
 
         return subfolders;
+    }
+
+    /**
+     * The "Dopamine" folder the app makes in a music folder (song cache, playlists, ratings backup) is not music. A folder
+     * with that name that holds anything else (the band Dopamine, say) is shown as usual.
+     */
+    private async isOwnDataFolderAsync(folderPath: string): Promise<boolean> {
+        if (!/[\\/]Dopamine$/.test(folderPath)) {
+            return false;
+        }
+
+        const own: RegExp = /^(cache\.json\.gz(\.\d+\.tmp)?|Playlists|Ratings)$/;
+
+        try {
+            const names: string[] = [
+                ...(await this.fileAccess.getFilesInDirectoryAsync(folderPath)),
+                ...(await this.fileAccess.getDirectoriesInDirectoryAsync(folderPath)),
+            ].map((x) => x.split(/[\\/]/).pop() ?? '');
+            return names.length > 0 && names.every((x) => own.test(x));
+        } catch (e: unknown) {
+            return false;
+        }
     }
 
     public deleteFolder(folder: FolderModel): void {

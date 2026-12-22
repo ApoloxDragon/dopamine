@@ -1,3 +1,4 @@
+import { Constants } from '../../../../common/application/constants';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { AlbumModel } from '../../../../services/album/album-model';
 import { LikeService } from '../../../../services/like/like.service';
@@ -62,6 +63,11 @@ export class AlbumShelvesComponent {
 
     public toggle(): void {
         this.settings.showAlbumShelves = !this.settings.showAlbumShelves;
+    }
+
+    /** An album without a cover has a transparent image as its picture: it gets the disc icon instead of a gap. */
+    public hasCover(album: AlbumModel): boolean {
+        return (album.artworkPath ?? '') !== '' && album.artworkPath !== Constants.emptyImage;
     }
 
     /** Newest first. Albums without a date are left out. */

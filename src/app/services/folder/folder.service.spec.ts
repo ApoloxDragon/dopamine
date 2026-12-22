@@ -280,6 +280,37 @@ describe('FolderService', () => {
             expect(subfolders[2].path).toEqual('Root child 3');
         });
 
+        it.each([
+            ['only the song cache', ['cache.json.gz'], [], false],
+            ['the cache, playlists and ratings', ['cache.json.gz'], ['Playlists', 'Ratings'], false],
+            ['an unfinished cache file', ['cache.json.gz.123.tmp'], [], false],
+            ['music by a band called Dopamine', ['01 Song.flac'], [], true],
+            ['albums next to the cache', ['cache.json.gz'], ['2001 - Album'], true],
+            ['nothing', [], [], true],
+        ])('should treat a Dopamine folder with %s as %p', async (_: string, files: string[], folders: string[], shown: boolean) => {
+            const root = '/home/user/Music';
+            const own = `${root}/Dopamine`;
+            fileAccessMock.setup((x) => x.pathExists(root)).returns(() => true);
+            fileAccessMock.setup((x) => x.getDirectoriesInDirectoryAsync(root)).returns(() => Promise.resolve([`${root}/Band`, own]));
+            fileAccessMock.setup((x) => x.getFilesInDirectoryAsync(own)).returns(() => Promise.resolve(files.map((x) => `${own}/${x}`)));
+            fileAccessMock
+                .setup((x) => x.getDirectoriesInDirectoryAsync(own))
+                .returns(() => Promise.resolve(folders.map((x) => `${own}/${x}`)));
+
+            const paths = (await service.getSubfoldersAsync(new FolderModel(new Folder(root)), undefined)).map((x) => x.path);
+
+            expect(paths).toEqual(shown ? [`${root}/Band`, own] : [`${root}/Band`]);
+        });
+
+        it('should show a Dopamine folder that cannot be read, instead of failing', async () => {
+            const root = '/home/user/Music';
+            fileAccessMock.setup((x) => x.pathExists(root)).returns(() => true);
+            fileAccessMock.setup((x) => x.getDirectoriesInDirectoryAsync(root)).returns(() => Promise.resolve([`${root}/Dopamine`]));
+            fileAccessMock.setup((x) => x.getFilesInDirectoryAsync(`${root}/Dopamine`)).returns(() => Promise.reject(new Error('EACCES')));
+
+            expect((await service.getSubfoldersAsync(new FolderModel(new Folder(root)), undefined)).length).toBe(1);
+        });
+
         it('should return no subfolders, given a root folder and a subfolder, and the subfolder path does not exist.', async () => {
             // Arrange
             const rootFolderPath: string = '/home/user/Music';

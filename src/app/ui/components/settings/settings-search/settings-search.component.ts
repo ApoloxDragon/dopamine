@@ -5,7 +5,8 @@ import { SettingsSearch, SettingsSearchResult } from './settings-search';
 @Component({
     selector: 'app-settings-search',
     templateUrl: './settings-search.component.html',
-    styleUrls: ['./settings-search.component.scss'],
+    // The search box look is shared: Angular removes a component's styles when it closes, so it is loaded here too.
+    styleUrls: ['../../search-box/search-box.component.scss', './settings-search.component.scss'],
     encapsulation: ViewEncapsulation.None,
     standalone: false,
 })

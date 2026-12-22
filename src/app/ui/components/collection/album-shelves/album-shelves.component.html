@@ -23,7 +23,7 @@
                                 (dblclick)="this.albumPlayed.emit(album)"
                                 matTooltip="{{ album.albumTitle }} · {{ album.albumArtist }}"
                             >
-                                @if (album.artworkPath) {
+                                @if (this.hasCover(album)) {
                                     <img
                                         class="app-album-shelves__cover"
                                         [ngClass]="{ rounded: !this.settings.showSquareImages }"
@@ -31,7 +31,7 @@
                                         alt=""
                                     />
                                 }
-                                @if (!album.artworkPath) {
+                                @if (!this.hasCover(album)) {
                                     <div class="app-album-shelves__cover app-album-shelves__cover--empty">
                                         <i class="las la-compact-disc"></i>
                                     </div>
