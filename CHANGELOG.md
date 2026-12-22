@@ -26,6 +26,11 @@ faster and safer. ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.13 by D
 
 - Playing a song by clicking it in the Songs page works again (it was broken in official Dopamine 3.0.13).
 - A home server that is asleep can't keep Dopamine's window from appearing any more.
+- Songs on a home server no longer disappear from your collection when the server falls asleep during a refresh, or when you
+  refresh ReplayGain while it is off. Songs that disappeared this way come back with the next refresh.
+- Downloaded lyrics are checked better: no lyrics of another song by the same artist, and none for instrumental songs.
+  Synced lyrics stay synced the next time you play the song, also for albums with a CUE sheet.
+- A song cache on a shared drive now works for Windows and Linux computers at the same time.
 - Albums without a cover were invisible in "Recently added", "Recently played" and "Liked albums".
 - The Folders page no longer shows Dopamine's own folder (with the song cache) between your music.
 
@@ -33,6 +38,10 @@ faster and safer. ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.13 by D
 
 - The way song details are read is completely new. If a song looks different than before, run a Full refresh (Settings,
   Collection, Refresh) once, and let us know if it stays wrong.
+- With "Download lyrics online" on, synced lyrics are saved as a small .lrc file next to the song (not for CUE albums), so
+  other players can use them too.
+- F5 refreshes quickly (only what changed) and Ctrl+F also works in Settings. Both can be changed in Settings, Keyboard
+  shortcuts.
 - As always with a big update: keep a copy of your library database if it matters to you.
 
 ## [3.3.4-apolox] - 2026-11-26

@@ -110,6 +110,9 @@ export class IndexingService implements OnDestroy {
 
     /** Fast refresh: only songs that were added, changed or removed. */
     public async indexCollectionFastAsync(): Promise<void> {
+        if (!this.isIndexingCollection) {
+            this.onlineAlbumArtworkIndexer.cancel();
+        }
         await this.notificationService.refreshingAsync();
         await this.scheduler.sleepAsync(1000); // Wait a bit to ensure user sees a refreshing notification
         this.indexCollection('fast');

@@ -83,7 +83,8 @@ export class AppComponent implements OnInit {
         if (KeyboardShortcut.matches(event, this.settings.refreshCollectionShortcut)) {
             event.preventDefault();
             if (!event.repeat) {
-                void this.indexingService.indexCollectionAlwaysAsync().catch((error: unknown) => {
+                // Fast: only what changed. Reading every song again ("Full refresh") is a deliberate choice in Settings.
+                void this.indexingService.indexCollectionFastAsync().catch((error: unknown) => {
                     this.logger.error(error, 'Could not refresh collection', 'AppComponent', 'handleKeyboardEvent');
                 });
             }

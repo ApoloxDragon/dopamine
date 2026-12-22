@@ -34,6 +34,8 @@ class TrackUpdater {
 
                     if (
                         forceUpdateExistingTracks ||
+                        // Failed before (and hidden since): the file may be fine now, for example a server that was asleep.
+                        track.indexingSuccess === 0 ||
                         this.trackVerifier.doesTrackNeedIndexing(track) ||
                         this.trackVerifier.isTrackOutOfDate(track)
                     ) {
@@ -86,6 +88,7 @@ class TrackUpdater {
 
         try {
             const tracks = this.trackRepository.getAllTracks() ?? [];
+            const isUnreachable = this.folderReachability?.check(tracks) ?? (() => false);
             let numberOfUpdatedTracks = 0;
 
             const loggedPercentages = new Set();
@@ -93,6 +96,10 @@ class TrackUpdater {
             for (let i = 0; i < tracks.length; i++) {
                 const track = tracks[i];
                 try {
+                    if (isUnreachable(track)) {
+                        continue;
+                    }
+
                     const filledTrack = await this.trackFiller.addReplayGainMetadataToTrack(track);
                     this.trackRepository.updateTrack(filledTrack);
                     numberOfUpdatedTracks++;

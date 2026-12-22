@@ -358,16 +358,16 @@ describe('AppComponent', () => {
 
     describe('handleKeyboardEvent', () => {
         it('refreshes the collection on F5 by default', () => {
-            indexingServiceMock.setup((x) => x.indexCollectionAlwaysAsync()).returns(async () => {});
+            indexingServiceMock.setup((x) => x.indexCollectionFastAsync()).returns(async () => {});
             const event = new KeyboardEvent('keydown', { code: 'F5', key: 'F5', cancelable: true });
             createComponent().handleKeyboardEvent(event);
             expect(event.defaultPrevented).toBe(true);
-            indexingServiceMock.verify((x) => x.indexCollectionAlwaysAsync(), Times.once());
+            indexingServiceMock.verify((x) => x.indexCollectionFastAsync(), Times.once());
         });
 
         it('refreshes for the configured shortcut and ignores repeats and the old shortcut', async () => {
             settings.refreshCollectionShortcut = 'Ctrl+KeyR';
-            indexingServiceMock.setup((x) => x.indexCollectionAlwaysAsync()).returns(async () => {});
+            indexingServiceMock.setup((x) => x.indexCollectionFastAsync()).returns(async () => {});
             const app = createComponent();
             const configured = new KeyboardEvent('keydown', { code: 'KeyR', key: 'r', ctrlKey: true, cancelable: true });
 
@@ -376,7 +376,7 @@ describe('AppComponent', () => {
             app.handleKeyboardEvent(configured);
 
             expect(configured.defaultPrevented).toBe(true);
-            indexingServiceMock.verify((x) => x.indexCollectionAlwaysAsync(), Times.once());
+            indexingServiceMock.verify((x) => x.indexCollectionFastAsync(), Times.once());
         });
 
         it.each([

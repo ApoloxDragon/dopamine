@@ -99,6 +99,8 @@ class TrackFiller {
             track.indexingSuccess = 1;
             track.indexingFailureReason = '';
         } catch (e) {
+            TrackFiller.#rethrowWhenUnreachable(e);
+
             track.indexingSuccess = 0;
             track.indexingFailureReason = e instanceof Error ? e.message : 'Unknown error';
 
@@ -113,6 +115,16 @@ class TrackFiller {
         return track;
     }
 
+    /**
+     * The file could not be opened (share or drive went away, no permission right now). That says nothing about the song,
+     * and a song marked as failed is hidden from the collection until a full refresh, so the caller must leave it as it is.
+     */
+    static #rethrowWhenUnreachable(error) {
+        if (/^E[A-Z0-9]+$/.test(error?.code ?? '')) {
+            throw error;
+        }
+    }
+
     async addReplayGainMetadataToTrack(track) {
         try {
             const fileMetadata = await this.fileMetadataFactory.create(CueTrackPath.getAudioPath(track), false, false);
@@ -125,9 +137,9 @@ class TrackFiller {
             track.indexingSuccess = 1;
             track.indexingFailureReason = '';
         } catch (e) {
-            track.indexingSuccess = 0;
-            track.indexingFailureReason = e instanceof Error ? e.message : 'Unknown error';
+            TrackFiller.#rethrowWhenUnreachable(e);
 
+            // Only the ReplayGain values are asked for here: the song itself was read before and stays in the collection.
             this.logger.error(
                 e,
                 `Error while retrieving ReplayGain information for file ${track.path}`,

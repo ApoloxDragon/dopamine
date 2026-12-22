@@ -230,13 +230,7 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
         ['fast-refresh', 'full-refresh', 'refresh-replaygain'],
         ['scan now', 'rescan', 'update library'],
     ),
-    entry(
-        'manage-collection',
-        2,
-        'refresh-covers',
-        ['refresh-all-covers', 'refresh-missing-covers'],
-        ['artwork', 'album art'],
-    ),
+    entry('manage-collection', 2, 'refresh-covers', ['refresh-all-covers', 'refresh-missing-covers'], ['artwork', 'album art']),
     entry(
         'manage-collection',
         2,
