@@ -6,7 +6,7 @@ What a new session needs to know without finding it out again. Facts that took t
 ## Where things are
 
 - Version on the way: **3.4.0-apolox**, all on `apolox-dev` (official Dopamine 3.0.13 plus its first change after that). 3.3.4 was
-  never released; its change log section stays.
+  never released: its changes are part of the 3.4.0 change log section.
 - **Work directly on `apolox-dev`** (owner's choice), no `claude/...` branches. Next: PR `apolox-dev` → `apolox-master` →
   `release.yml` on `apolox-master` with `publish=true`. **Nothing is released without the owner saying so.**
 - A scheduled Claude task looks for new official changes every Monday at noon and reports to the owner; it changes nothing.

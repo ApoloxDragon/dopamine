@@ -5,88 +5,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.4.0-apolox] - 2026-12-22
 
-A big step under the hood: everything new from official Dopamine 3.0.13 and 3.0.14, on a completely renewed base that is
-faster and safer. ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.13 by Digimezzo.
+A big one: music on a home server keeps playing even after a restart, and everything new from official Dopamine 3.0.13 (and the
+first fixes for 3.0.14) on a completely renewed base that is faster and safer. ApoloxDragon's fork of Dopamine, based on Dopamine
+3.0.13 by Digimezzo.
 
 ### Added
 
 - From official Dopamine: pin artists to the top of the list, play songs with a single click (Settings, Behavior), a
   Neon theme, a page in Settings to choose your keyboard shortcuts, arrow keys that skip 10 seconds back or forward, a
   progress bar that flows smoothly, and lyrics that follow the song from LRCLIB, kept on your computer once downloaded.
-- The app is now completely in Spanish, including everything this version adds to Dopamine.
-
-### Changed
-
-- Adding music is several times faster.
-- After an update that reads your songs' details better, a Full refresh now reads the songs again instead of reusing the
-  song cache.
-- Many known security problems in the parts Dopamine is built with are gone.
-
-### Fixed
-
-- The search bar has the right colours on the now playing and highlight screens too.
-- Playing a song by clicking it in the Songs page works again (it was broken in official Dopamine 3.0.13).
-- A home server that is asleep can't keep Dopamine's window from appearing any more.
-- Songs on a home server no longer disappear from your collection when the server falls asleep during a refresh, or when you
-  refresh ReplayGain while it is off. Songs that disappeared this way come back with the next refresh.
-- Downloaded lyrics are checked better: no lyrics of another song by the same artist, and none for instrumental songs.
-  Synced lyrics stay synced the next time you play the song, also for albums with a CUE sheet.
-- A song cache on a shared drive now works for Windows and Linux computers at the same time.
-- Albums without a cover were invisible in "Recently added", "Recently played" and "Liked albums".
-- The Folders page no longer shows Dopamine's own folder (with the song cache) between your music.
-
-### Good to know
-
-- The way song details are read is completely new. If a song looks different than before, run a Full refresh (Settings,
-  Collection, Refresh) once, and let us know if it stays wrong.
-- With "Download lyrics online" on, synced lyrics are saved as a small .lrc file next to the song (not for CUE albums), so
-  other players can use them too.
-- F5 refreshes quickly (only what changed) and Ctrl+F also works in Settings. Both can be changed in Settings, Keyboard
-  shortcuts.
-- As always with a big update: keep a copy of your library database if it matters to you.
-
-## [3.3.4-apolox] - 2026-11-26
-
-Music on a home server keeps playing, even after a restart. ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.12 by Digimezzo.
-
-### Added
-
 - Dopamine can connect your network share again by itself when it isn't connected, at startup and when you play a
   song from it, as a guest or with the same user name as before. Turn it on in Settings, Collection, "Reconnect
   network drives". When it is off, playing a song from a share that isn't connected asks "Connect it now?" instead of
   skipping through your songs.
 - A song cache: Dopamine saves the details of every song in a small `Dopamine/cache.json.gz` file inside each music
   folder. A full refresh, a new computer or a fresh library then reads that one file instead of opening every song
-  again, which is much faster for music on a network share. On by default (Settings, Collection, Refresh); your music
-  files are never changed.
+  again, which is much faster for music on a network share. Windows and Linux computers can share it. On by default
+  (Settings, Collection, Refresh). Your music files are never changed, and a broken cache is simply built again: that one
+  file is the only thing the cache ever writes or deletes.
 - Nicknames for network drives: select a network folder in Settings, Collection and click the pencil to call it, for
   example, "Home server". The nickname is shown instead of the long folder path, also when Dopamine asks to connect it.
+  Save it empty to remove it.
+- The app is now completely in Spanish, including everything this version adds to Dopamine.
 
 ### Changed
 
-- Brought in the latest changes from official Dopamine: the part that reads your songs' details (tags) is updated to
-  its newest version.
+- Adding music is several times faster.
+- Switching between Artists, Albums, Songs and the other tabs is quicker: each tab waited more than half a second
+  before showing your music, now it fills in almost at once.
+- F5 refreshes quickly (only what changed) and Ctrl+F also works in Settings. Both can be changed in Settings, Keyboard
+  shortcuts.
+- Many known security problems in the parts Dopamine is built with are gone.
 
 ### Fixed
 
 - Songs on a network share no longer go missing when the share comes back under a slightly different name (for example
   after opening it in Files with your user name). Dopamine finds the share and moves your songs over, keeping play
   counts, likes and listening history.
-- The song cache is checked more strictly: a broken cache is deleted and built again by the next refresh, and Dopamine
-  only ever deletes or writes that one cache file, never anything else in your music folders.
+- Songs on a home server no longer disappear from your collection when the server falls asleep during a refresh, or when you
+  refresh ReplayGain while it is off. Songs that disappeared this way come back with the next refresh.
+- A home server that is asleep can't keep Dopamine's window from appearing any more.
+- Downloaded lyrics are checked better: no lyrics of another song by the same artist, and none for instrumental songs.
+  Synced lyrics stay synced the next time you play the song, also for albums with a CUE sheet.
+- Albums without a cover were invisible in "Recently added", "Recently played" and "Liked albums".
+- Pressing Cancel in a text box (the sleep timer's own time, sort words, artist separators, playlist folders) now really
+  cancels; before, what you had typed was used anyway.
+- The search bar has the right colours on the now playing and highlight screens too.
+- Playing a song by clicking it in the Songs page works (it was broken in official Dopamine 3.0.13).
+- The Folders page no longer shows Dopamine's own folder between your music.
 - When a music folder can't be reached, the log now says what is there instead, which makes it easier to tell what
   went wrong.
 
-- Pressing Cancel in a text box (a nickname, the sleep timer's own time, sort words, artist separators, playlist
-  folders) now really cancels; before, what you had typed was used anyway. A nickname can be removed by saving it empty.
-
-- Switching between Artists, Albums, Songs and the other tabs is quicker: each tab waited more than half a second
-  before showing your music, now it fills in almost at once.
-
 ### Good to know
 
-- The song cache fills up as songs are read: run a Full refresh once (Settings, Collection, Refresh) to fill it with
-  every song.
+- Run a Full refresh once after updating (Settings, Collection, Refresh). It fills the song cache, and reads your songs with
+  the completely new way of reading their details. If a song looks different than before after that, let us know.
+- With "Download lyrics online" on, synced lyrics are saved as a small .lrc file next to the song (not for CUE albums), so
+  other players can use them too.
+- The Windows and Mac versions are built and tested automatically, but nobody has tried them by hand yet. If something is
+  off there, let us know.
+- As always with a big update: keep a copy of your library database if it matters to you.
 
 ## [3.3.3-apolox] - 2026-11-25
 

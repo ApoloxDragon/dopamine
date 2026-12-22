@@ -20,7 +20,7 @@ Free and open source under GPL-3.0, based on Dopamine 3.0.13 by Digimezzo.
 | 3.3.1-apolox | 2026-11-24 | 12, 14 | Offline network folders keep their songs, like/dislike, sleep timer, smart shuffle, recently added/played, fast/full refresh, alac2flac tool |
 | 3.3.2-apolox | 2026-11-25 | 13, 16 | Continuous play, album/artist likes (migration 18), `dopamine.json`, year in review, clearer input dialogs |
 | 3.3.3-apolox | 2026-11-25 | 15, 17 | Connected network drives (opt-in), smb:// addresses, search box in Settings |
-| 3.3.4-apolox | not released | 18–24 | Share under another name, reconnect, song cache, network drive nicknames, strict cache safety |
+| 3.3.4-apolox | not released, came out with 3.4.0 | 18–24 | Share under another name, reconnect, song cache, network drive nicknames, strict cache safety |
 | 3.4.0-apolox | not released | upstream 3.0.13 merge | Angular 21, Electron 43, music-metadata, new Discord client, upstream's new features, startup share check in the background, Spanish |
 
 Release process (from 2026-11-28, see `dev-builds.md`): work goes into `apolox-dev` by PR; for a release, `apolox-dev` is
