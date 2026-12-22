@@ -4,7 +4,7 @@ Everything in one place: what the fork has, what was checked and found, where of
 comes next. Written 2026-11-27 from the change log, `cue-support/LOG.md`, `cue-support/DRAFTS.md`, the plans in `docs/`,
 the pull requests and all branches. The detailed files stay the source; this is the map.
 
-Free and open source under GPL-3.0, based on Dopamine 3.0.12 by Digimezzo.
+Free and open source under GPL-3.0, based on Dopamine 3.0.13 by Digimezzo.
 
 ## 1. Releases
 
@@ -18,7 +18,8 @@ Free and open source under GPL-3.0, based on Dopamine 3.0.12 by Digimezzo.
 | 3.3.1-apolox | 2026-11-24 | 12, 14 | Offline network folders keep their songs, like/dislike, sleep timer, smart shuffle, recently added/played, fast/full refresh, alac2flac tool |
 | 3.3.2-apolox | 2026-11-25 | 13, 16 | Continuous play, album/artist likes (migration 18), `dopamine.json`, year in review, clearer input dialogs |
 | 3.3.3-apolox | 2026-11-25 | 15, 17 | Connected network drives (opt-in), smb:// addresses, search box in Settings |
-| 3.3.4-apolox | not released | 18, 19 (merged), 20 (upstream sync), 21 (review fixes) | Share under another name, reconnect, song cache, network drive nicknames, strict cache safety |
+| 3.3.4-apolox | not released | 18–24 | Share under another name, reconnect, song cache, network drive nicknames, strict cache safety |
+| 3.4.0-apolox | not released | upstream 3.0.13 merge | Angular 21, Electron 43, music-metadata, new Discord client, upstream's new features, startup share check in the background, Spanish |
 
 Release process (from 2026-11-28, see `dev-builds.md`): work goes into `apolox-dev` by PR; for a release, `apolox-dev` is
 merged into `apolox-master` and `release.yml` runs there with `publish=true` (tags cannot be pushed from the sessions). Notes come from the change log section via `scripts/release-notes.js`. Publish oldest first.
@@ -67,6 +68,7 @@ Database: migrations 15 (CUE columns), 16 (ListeningSession), 17 (ListeningSegme
 `check.sh` (single specs, `--db`), `try-fix.sh` (dependency changes), `build-linux.sh`, `index-sandbox.js` (real indexer;
 `--song-cache --full`), `cue-scenarios.sh`, `db-sandbox.js`, `db-lock-check.js`, `playback-harness/` (real players in
 Chromium, `real-music.js`), `eq-harness/`, `app-screenshots.js` (real app: equalizer, statistics, Settings search),
+`app-smoke.js` (real app on a small real library: indexing, every page, playback, CUE, menus; fails on any error),
 `mpris-probe.sh` + `mpris-cover-check.js`, `seed-statistics.js`, `fixtures.sh`, `i18n-add.js`, `apply-overrides.js`,
 `vuln-report.js`, `upstream-diff.sh`, `devlog.sh`, `effort-check.js`.
 
@@ -77,44 +79,36 @@ Chromium, `real-music.js`), `eq-harness/`, `app-screenshots.js` (real app: equal
 - `npm audit` (2026-11-19): critical 0; 88 advisories left (high 41, moderate 41, low 6), almost all Angular 16,
   Electron 38, jimp and build tools; 47 direct packages a major version behind (see `3.4.0-plan.md`).
 
-## 4. Upstream (official Dopamine) and the update plan
+## 4. Upstream (official Dopamine)
 
-Checked 2026-11-27 against `github.com/digimezzo/dopamine` `master`:
+Merged 2026-12-22: Digimezzo `master` at `46870fba` (release 3.0.13 plus the start of 3.0.14), 60 commits since `713ada97`.
+Upstream did most of our 3.4 plan itself: Angular 16 → 21, Electron 38 → 43, TypeScript 5.9, RxJS 7, Jest 30,
+better-sqlite3 13 (works in Node and Electron without a rebuild).
 
-- Latest upstream release: **3.0.12** (2026-11-07). No newer release.
-- Our shared starting point: `19bd0ab8` (2026-11-16, "Update website"). The fork's `master` copy is 1 commit behind
-  upstream (`a557b309`); upstream has **3 commits** since the shared point:
-  1. `30c647e8` Move patches to their own subdirectory (`patches/patch-discord-rpc.js`, `patches/patch-taglib-sharp.js`).
-  2. `a557b309` Add missing build update for the taglib patch.
-  3. `713ada97` Replace the node-taglib-sharp patch by the updated npm package (`@digimezzo/node-taglib-sharp` ^1.0.3 → ^1.0.5;
-     `patches/patch-taglib-sharp.js` deleted; postinstall only runs the discord-rpc patch).
-- Earlier upstream fixes (#1294 package files, #1296 Ctrl/Cmd+A, #1297 selected count, #1298 "Multiple values") are
-  before the shared point, so the fork already has them.
-- The fork is 118 commits ahead: 332 files, about 32 800 lines added. No clashing migration numbers (upstream 14, fork 18).
+How the 34 conflicts were solved, for next time:
+- **Templates** (upstream moved to `@if`/`@for`): upstream's file, then our additions put back; our own templates were
+  converted with `ng generate @angular/core:control-flow`. Every component needs `standalone: false`.
+- **Tags:** TagLib is gone. `main/metadata/music-metadata-adapter.js` gives the same fields, asynchronously. CUE tracks read
+  `CueTrackPath.getAudioPath(track)`, never `track.path`. ALAC has a real bit rate now, so our estimate was dropped.
+- **Indexing:** upstream's batch writer (`TrackImportWriter`) closes its own connection. Our CUE handling sits in the
+  `TrackAdder` loop.
+- **Discord:** upstream's own client replaces `discord-rpc` and our patch. Kept from ours: times in **milliseconds**
+  (upstream sends seconds, which ends the progress bar in 1970), text cleaning, the icon as fallback.
+- **Translations:** merged key by key; all 25 files must have the same keys (`i18n.spec.ts`).
 
-**Expected conflicts:** only `package.json` and `package-lock.json`. Also by hand: the fork changed
-`patch-discord-rpc.js` (26 lines) at the root; upstream moved it to `patches/`. Move the fork's version there.
+Bugs in upstream 3.0.13 that are fixed here (worth reporting): 27 strict template errors (`ng build` fails on their
+master), one of them breaks playing from the song table (`settings` missing in `CollectionTracksTableComponent`); Discord
+times in seconds; the playback queue's search box loses its look when the main search box is not on screen (Angular
+removes the styles of closed components).
 
-**Steps (small, medium effort, one PR `sync/upstream-2026-11`):**
-1. Update `master` from upstream (fast-forward; `master` only ever mirrors upstream).
-2. Branch from `apolox-master`, merge `master`.
-3. Resolve: keep the fork's `package.json` (version 3.3.x, scripts) but take `@digimezzo/node-taglib-sharp` ^1.0.5 and the
-   `patches/` postinstall path; move the fork's `patch-discord-rpc.js` into `patches/`; delete `patch-taglib-sharp.js`;
-   regenerate the lock file with `npm install` (do not hand-merge it).
-4. Gates: `scripts/dev/try-fix.sh`, full suite, database tests, `index-sandbox.js` on the CUE fixtures (taglib reads
-   all tags), a deb build, play a CUE album and an ALAC file.
-5. Ship in the next patch release (3.3.5) with "Based on Dopamine 3.0.12" unchanged (no new upstream release).
-
-For the next upstream release (3.0.13 or 3.1): same steps, following `upstream-sync-plan.md` (conflict hot spots:
-`playback.service.ts`, the players, equalizer, `track-filler.js`, Discord, `settings.ts`, workflows, translations).
+For the next release: `scripts/dev/upstream-diff.sh`, then `upstream-sync-plan.md`.
 
 ## 5. What comes next
 
-- **3.3.4:** PRs 20 and 21 are in `apolox-dev`; merge `apolox-dev` into `apolox-master`, then release (`release.yml` on `apolox-master`, publish=true).
-- **Upstream sync:** done in PR 20 (taglib 1.0.5, `patches/` folder), shipped with 3.3.4.
-- **3.4.0 (high effort, many sessions):** everything up to date (`3.4.0-plan.md`: clean-up, Electron 38 → 45, Angular
-  16 → 22, test/lint tools, parsers), then Navidrome/Subsonic client, bit-perfect output on Linux with optional EQ,
-  MusicBrainz tagging + batch tag editor + file organiser. Small ones: queue improvements, Ctrl+K, duplicate finder.
+- **3.4.0:** this merge. Owner tests the deb (network share, CUE albums, Discord, the look), then `apolox-dev` →
+  `apolox-master` and `release.yml`.
+- **After that (3.4.x):** Navidrome/Subsonic client, bit-perfect output on Linux with optional EQ, MusicBrainz tagging +
+  batch tag editor + file organiser; small ones: queue improvements, Ctrl+K, duplicate finder.
 - **3.5.0:** Electron hardening (contextIsolation, preload, no @electron/remote, CSP) first, then the **phone remote**
   (local web page, off by default, paired with a code), CD ripping, casting and device sync. An Android companion app can
   use the same connection later (`android-plan.md`, D15).
@@ -160,20 +154,13 @@ Fixed (PR 21):
   filling (`Constants.longListLoadDelayMilliseconds` / `shortListLoadDelayMilliseconds`, from upstream), while the data
   loads in under 20 ms (owner's log). Now 100 ms + 0.
 
-Still to do, each small and on its own (in this order):
-1. **Song cache vs. "Full refresh" after a reader update.** With the cache on, a full refresh reuses cached tags, so an
-   update that reads tags better (like taglib 1.0.5) is not applied. Fix: write a `reader` field in the cache file
-   (Dopamine version + `@digimezzo/node-taglib-sharp` version); in `SongCache.parse`, treat a different reader as no
-   cache (it is then rebuilt). Files: `main/background-work/indexing/song-cache.js` (+ spec).
-2. **Startup could wait on a sleeping share.** `NetworkShareGuardService.relocateMovedShares` checks each music folder
-   with a synchronous `existsSync` in the window process; a gvfs share whose server sleeps can block it. Fix: make it
-   async (`fs.promises.access` with a 3 s timeout per share) and in `app.component.ts` await it with an overall cap.
-   High effort (startup and playback paths).
-3. **One extra network check per new song.** `SongCache.get` stats the file before looking for an entry. Fix: return
-   early when there is no entry, then stat.
-4. **Translations.** The 3.3.4 texts (reconnect, song cache, share not connected, nicknames: 12 keys) are English in the
-   other 24 languages. Use the same approach as the Settings search keys (one node script over `src/assets/i18n`).
-5. **Tabs rebuilt on every switch.** Each tab is an `*ngIf` in `collection.component.html`, so switching destroys it
-   and reloads lists and covers. Bigger fix: keep the last lists per tab in their services (or keep visited tabs alive,
-   hidden) and only reload when the collection changed (`IndexingService` finished, folders changed). Medium effort.
-   If the shorter delay makes the slide animation stutter on slow machines, raise `longListLoadDelayMilliseconds`.
+Done in 3.4.0: the song cache stores its tag reader (`SongCache.reader`) and is not used by another one; the startup share
+check runs in the background (`checkAsync`, 3 s, once per share; "no answer" never moves a share); no disk check for
+uncached songs; Spanish is complete.
+
+Still open:
+1. **Translations:** about 180 texts of this fork (and some upstream ones) are still English in the other 23 languages.
+2. **Tabs kept in memory:** D22 in `cue-support/DRAFTS.md`. Much less urgent now: a tab shows its content 150–210 ms after
+   the click (`app-smoke.js`).
+3. **Advisories left:** `parse5` 7 (reading lyrics pages; version 8 is ES-module only) and `plist` 3 (only used to build
+   the Mac version). Both can only crash or hang on crafted input. Try again when cheerio and electron-builder update.

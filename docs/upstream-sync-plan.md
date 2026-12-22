@@ -15,7 +15,10 @@
 Merging (not rebasing) keeps the history honest: every upstream release shows up as one merge, and our 3.x-apolox
 releases and tags stay valid.
 
-## Where we are (2026-11-20)
+## Where we are
+
+Last merge: 2026-12-22, upstream 3.0.13 (`46870fba`). What it took and the traps: `PROJECT-OVERVIEW.md`, section 4.
+The numbers below are from before that merge (2026-11-20).
 
 From `scripts/dev/upstream-diff.sh`:
 - Shared starting point: upstream on 2026-11-16 (Dopamine 3.0.12 plus website updates). Upstream has had no new commits since.

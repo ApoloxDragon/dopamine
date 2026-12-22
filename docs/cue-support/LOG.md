@@ -432,3 +432,10 @@ None of this replaces trying it in the app with real albums: see "Testing in the
 
 - **2026-12-01** · `Fixed` · Merge of everything into apolox-master: gates green
     - cross-spawn 6.0.6/7.0.6 -> 6.0.10/7.1.2 (npm overrides; build tools only, critical Windows advisories 1250822/1250823 published since the last check); 4 lint errors from 3.3.4 fixed (nickname regex written with escapes, String(userId)); audit baseline updated (glob fixed). try-fix.sh: all gates pass.
+
+- **2026-12-22** · `Changed` · 3.4.0: upstream 3.0.13 merged (Angular 21, Electron 43, RxJS 7, Jest 30, music-metadata, native Discord client)
+    - 34 conflicts; upstream's own bugs fixed on the way (27 template errors, song table click, Discord seconds). Details and traps for next time: PROJECT-OVERVIEW.md section 4.
+    - Checked with: try-fix.sh, 11 CUE scenarios, eq and playback harnesses, app-smoke.js (new), app-screenshots.js, deb build.
+
+- **2026-12-22** · `Fixed` · 3.4.0: overview to-dos and bugs found with the real app
+    - Song cache reader version; share check in the background (3 s, once per share); no stat for uncached songs; Spanish complete; album rows show albums without cover (emptyImage is truthy); Folders page hides the app's own Dopamine folder; search box styles loaded where used.

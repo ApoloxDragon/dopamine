@@ -3,6 +3,38 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.0-apolox] - 2026-12-22
+
+A big step under the hood: everything new from official Dopamine 3.0.13 and 3.0.14, on a completely renewed base that is
+faster and safer. ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.13 by Digimezzo.
+
+### Added
+
+- From official Dopamine: pin artists to the top of the list, play songs with a single click (Settings, Behavior), a
+  Neon theme, a page in Settings to choose your keyboard shortcuts, arrow keys that skip 10 seconds back or forward, a
+  progress bar that flows smoothly, and lyrics that follow the song from LRCLIB, kept on your computer once downloaded.
+- The app is now completely in Spanish, including everything this version adds to Dopamine.
+
+### Changed
+
+- Adding music is several times faster.
+- After an update that reads your songs' details better, a Full refresh now reads the songs again instead of reusing the
+  song cache.
+- Many known security problems in the parts Dopamine is built with are gone.
+
+### Fixed
+
+- Playing a song by clicking it in the Songs page works again (it was broken in official Dopamine 3.0.13).
+- A home server that is asleep can't keep Dopamine's window from appearing any more.
+- Albums without a cover were invisible in "Recently added", "Recently played" and "Liked albums".
+- The Folders page no longer shows Dopamine's own folder (with the song cache) between your music.
+
+### Good to know
+
+- The way song details are read is completely new. If a song looks different than before, run a Full refresh (Settings,
+  Collection, Refresh) once, and let us know if it stays wrong.
+- As always with a big update: keep a copy of your library database if it matters to you.
+
 ## [3.3.4-apolox] - 2026-11-26
 
 Music on a home server keeps playing, even after a restart. ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.12 by Digimezzo.

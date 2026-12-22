@@ -37,6 +37,7 @@ A UserPromptSubmit hook (`scripts/dev/effort-check.js`) flags these. If it fires
 **Limits that hold at every effort level:**
 - After 2 failed attempts at the same fix, stop and report what you found instead of trying a third approach.
 - Run single specs while working (`scripts/dev/check.sh <pattern>`) and the full suite once at the end. Use `scripts/dev/try-fix.sh` for dependency changes.
+- After UI or dependency changes run `scripts/dev/app-smoke.js` (the real app on a small library); tests alone missed broken playback once.
 - Use the tools in `scripts/dev` (listed in `docs/dependency-upgrade-plan.md`) instead of doing the same steps by hand. If a repeated task has no tool yet, write one.
 - Don't read large files whole: search them, or read the part you need. Keep command output short (`tail`, `grep`, quiet flags).
 - Keep replies short. Only send files for major releases, or when asked.
