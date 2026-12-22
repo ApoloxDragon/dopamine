@@ -14,10 +14,14 @@ What a new session needs to know without finding it out again. Facts that took t
 
 ## Open, needs the owner
 
-1. **GitHub Actions is switched off** for the repository (found 2026-12-22; last run 2026-12-14). Repository Settings → Actions →
-   General → "Allow all actions". Until then no checks run on pull requests and nothing can be released.
+1. **GitHub Actions is off** for the whole repository (error 422 "Actions has been disabled for this repository"; last run
+   2026-12-14, noticed 2026-12-22). Most likely GitHub did it to save compute on an idle fork, as in November; sessions cannot
+   read the setting. The banner on the Actions tab says why and may have an enable button; otherwise Settings → Actions →
+   General, or GitHub Support. Until then no checks run and nothing can be released. Since then "Merge builds" is Linux only
+   and nothing runs on a schedule: keep it that way.
 2. **Windows and Mac builds of 3.4.0 were never built.** Once Actions is on: run "Nightly builds" on the pull request's branch
-   (every platform, only uploads test installers) before merging. Watch `tar` 8 (pinned for electron-builder).
+   (every platform, by hand, only uploads test installers) before merging, and before every release. Watch `tar` 8 (pinned for
+   electron-builder).
 3. Not testable in a session: a real network share (gvfs), real Discord, sound, GNOME media controls.
 4. Old branches to delete (below); sessions are not allowed to.
 

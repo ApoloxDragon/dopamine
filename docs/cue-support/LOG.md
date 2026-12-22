@@ -443,3 +443,6 @@ None of this replaces trying it in the app with real albums: see "Testing in the
 - **2026-12-22** · `Fixed` · 3.4.0 review after the merge: songs hidden by a sleeping server, lyrics of the wrong song, Windows cache paths, release-mode test
     - TrackFiller rethrows system errors; failed songs retried; ReplayGain refresh skips unreachable folders; no .lrc for CUE; LRCLIB title/instrumental/length checks; synced lyrics in LyricsCache; F5 = fast refresh; Ctrl+F in Settings.
     - docs/SESSION-NOTES.md: starting point for new sessions.
+
+- **2026-12-22** · `Changed` · CI: merge builds for Linux only, no weekly check
+    - GitHub most likely turned Actions off on the fork for compute use (28 h in a month, 15 h of it merge builds on every platform). Arch, Mac and Windows: Nightly builds by hand, or a release.

@@ -67,7 +67,7 @@ Before detaching, the "Sync fork" button on GitHub does the same.
    build, screenshots of every page, the manual smoke test with a **copy** of a real database.
 8. **Version:** the fork follows upstream's major and minor version: upstream 4.0.0 → our `4.0.0-apolox`, then 4.0.1-apolox
    and so on for our own fixes. Change log entry: "Based on Dopamine <version> by Digimezzo" plus what changed.
-9. **PR to `apolox-dev`**, merge builds on all platforms; at release time `apolox-dev` goes into `apolox-master` and the release workflow runs as usual.
+9. **PR to `apolox-dev`**, "Nightly builds" by hand on its branch for all platforms; at release time `apolox-dev` goes into `apolox-master` and the release workflow runs as usual.
 
 ## Database migrations (the riskiest part)
 

@@ -3,14 +3,13 @@ name: Checks
 # - the unit tests
 # - the dependency check: fails when a change adds a critical or high npm advisory that is not in
 #   scripts/dev/audit-baseline.json, and warns about new moderate/low ones (see scripts/dev/vuln-report.js).
-# The dependency check also runs every week, to notice advisories published for packages that did not change.
+# No schedule: scheduled runs on an idle fork are the kind of use GitHub turns Actions off for. Advisories published for packages
+# that did not change show up at the next pull request.
 on:
     pull_request:
         branches: [apolox-dev, apolox-master]
     push:
         branches: [apolox-dev, apolox-master]
-    schedule:
-        - cron: '23 5 * * 1'
     workflow_dispatch:
 
 permissions:
@@ -18,7 +17,6 @@ permissions:
 
 jobs:
     unit_tests:
-        if: github.event_name != 'schedule'
         runs-on: ubuntu-22.04
         steps:
             - uses: actions/checkout@v4

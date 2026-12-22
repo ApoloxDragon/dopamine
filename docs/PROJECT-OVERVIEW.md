@@ -38,7 +38,8 @@ merged into `apolox-master` and `release.yml` runs there with `publish=true` (ta
 - **Statistics:** offline listening log, detailed statistics (opt-in), year in review, clear history.
 - **Desktop:** Discord "Listening to" with cover and progress, lock-screen / MPRIS cover, Settings search.
 - **Tools:** `tools/alac-to-flac` (bit-perfect, curses interface, Linux), `scripts/dev/*` (below).
-- **Security and build:** 0 critical advisories, overrides kept compatible, WAL database, faster CI, nightly by hand only.
+- **Security and build:** 0 critical advisories, overrides kept compatible, WAL database, faster CI, nightly by hand only,
+  merge builds for Linux only, nothing on a schedule.
 
 Database: migrations 15 (CUE columns), 16 (ListeningSession), 17 (ListeningSegment), 18 (Liked). Upstream is at 14.
 
