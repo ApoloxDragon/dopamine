@@ -125,6 +125,7 @@ describe('AppComponent', () => {
         folderServiceMock = Mock.ofType<FolderServiceBase>();
         networkShareGuardMock = Mock.ofType<NetworkShareGuardService>();
         devBuildServiceMock = Mock.ofType<DevBuildService>();
+        networkShareGuardMock.setup((x) => x.relocateMovedSharesAsync()).returns(() => Promise.resolve([]));
         networkShareGuardMock.setup((x) => x.reconnectMissingSharesAsync()).returns(() => Promise.resolve());
         playbackServiceMock = Mock.ofType<PlaybackService>();
         playbackServiceMock.setup((x) => x.isPlaying).returns(() => false);

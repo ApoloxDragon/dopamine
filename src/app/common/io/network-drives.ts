@@ -165,19 +165,18 @@ export class NetworkDrives {
      * name, which adds ",user=..." to GNOME's folder name), where the same folder exists. Undefined when the path is there,
      * is not on a share, or the share is not mounted anywhere else.
      */
-    public findMovedShare(path: string): ShareMove | undefined {
-        if (this.safeExists(path)) {
-            return undefined;
-        }
-
+    public async findMovedShareAsync(
+        path: string,
+        existsAsync: (path: string) => Promise<boolean> = (x) => Promise.resolve(this.safeExists(x)),
+    ): Promise<ShareMove | undefined> {
         const share: SharePath | undefined = NetworkDrives.sharePathOf(path);
 
-        if (share === undefined) {
+        if (share === undefined || (await existsAsync(path))) {
             return undefined;
         }
 
         for (const root of this.findShareRoots(share.host, share.share)) {
-            if (root !== share.root && this.safeExists(share.rest.length > 0 ? `${root}/${share.rest}` : root)) {
+            if (root !== share.root && (await existsAsync(share.rest.length > 0 ? `${root}/${share.rest}` : root))) {
                 return { from: share.root, to: root };
             }
         }

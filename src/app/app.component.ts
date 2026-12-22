@@ -150,7 +150,7 @@ export class AppComponent implements OnInit {
         this.devBuildService.initialize();
         this.databaseMigrator.migrate();
         // Before the queue is restored: a network share that is now under another folder name keeps its songs.
-        this.networkShareGuard.relocateMovedShares();
+        await this.networkShareGuard.relocateMovedSharesAsync();
         PromiseUtils.noAwait(this.networkShareGuard.reconnectMissingSharesAsync());
 
         this.audioVisualizer.initialize();

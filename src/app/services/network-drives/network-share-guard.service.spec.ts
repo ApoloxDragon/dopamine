@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import { IMock, It, Mock, Times } from 'typemoq';
 import { NetworkShareGuardService } from './network-share-guard.service';
 import { NetworkDrives, NetworkDrivesFileSystem } from '../../common/io/network-drives';
@@ -23,6 +24,7 @@ describe('NetworkShareGuardService', () => {
     let settings: SettingsMock;
     let mounted: string[];
     let existing: Set<string>;
+    let silent: Set<string>;
     let gioCalls: string[][];
     let clock: number;
 
@@ -49,7 +51,7 @@ describe('NetworkShareGuardService', () => {
             existsSync: (path: string): boolean => existing.has(path) || (path === gvfs && mounted.length >= 0),
         };
         service.drives = new NetworkDrives(fileSystem, 1000, 'linux');
-        service.exists = (path: string): boolean => existing.has(path);
+        service.checkAsync = (path: string) => Promise.resolve(silent.has(path) ? 'no answer' : existing.has(path) ? 'there' : 'missing');
         service.platform = 'linux';
         service.now = (): number => clock;
         service.runGio = (args: string[]): Promise<string | undefined> => {
@@ -71,32 +73,33 @@ describe('NetworkShareGuardService', () => {
         settings.reconnectNetworkDrives = false;
         mounted = [];
         existing = new Set<string>(['/home/apolox/Music']);
+        silent = new Set<string>();
         gioCalls = [];
         clock = 1000000;
     });
 
     describe('relocateMovedShares (at startup)', () => {
-        it('the regular customer: the share was opened with a user name, so its folder moves there', () => {
+        it('the regular customer: the share was opened with a user name, so its folder moves there', async () => {
             mounted = [withUser];
             existing.add(`${withUser}/music`);
 
-            expect(create().relocateMovedShares()).toEqual([{ from: guest, to: withUser }]);
+            expect(await create().relocateMovedSharesAsync()).toEqual([{ from: guest, to: withUser }]);
             relocationMock.verify((x) => x.relocate(guest, withUser), Times.once());
         });
 
-        it('should move a share once even with several music folders on it', () => {
+        it('should move a share once even with several music folders on it', async () => {
             mounted = [withUser];
             existing.add(`${withUser}/music`).add(`${withUser}/more`);
 
-            create([`${guest}/music`, `${guest}/more`]).relocateMovedShares();
+            await create([`${guest}/music`, `${guest}/more`]).relocateMovedSharesAsync();
 
             relocationMock.verify((x) => x.relocate(It.isAny(), It.isAny()), Times.once());
         });
 
-        it('should change nothing when the folders are there, and log what is there when a share is missing', () => {
+        it('should change nothing when the folders are there, and log what is there when a share is missing', async () => {
             mounted = [];
 
-            expect(create().relocateMovedShares()).toEqual([]);
+            expect(await create().relocateMovedSharesAsync()).toEqual([]);
             relocationMock.verify((x) => x.relocate(It.isAny(), It.isAny()), Times.never());
             loggerMock.verify(
                 (x) =>
@@ -109,22 +112,81 @@ describe('NetworkShareGuardService', () => {
             );
         });
 
-        it('should not count a move that the database refused (new place already a music folder)', () => {
+        it('should not count a move that the database refused (new place already a music folder)', async () => {
             mounted = [withUser];
             existing.add(`${withUser}/music`);
             relocationMock.reset();
             relocationMock.setup((x) => x.relocate(It.isAny(), It.isAny())).returns(() => undefined);
 
-            expect(create().relocateMovedShares()).toEqual([]);
+            expect(await create().relocateMovedSharesAsync()).toEqual([]);
         });
 
-        it('should survive the database failing', () => {
+        it('should survive the database failing', async () => {
             folderRepositoryMock = Mock.ofType<FolderRepositoryBase>();
             const service = create();
             folderRepositoryMock.reset();
             folderRepositoryMock.setup((x) => x.getFolders()).throws(new Error('database is locked'));
 
-            expect(service.relocateMovedShares()).toEqual([]);
+            expect(await service.relocateMovedSharesAsync()).toEqual([]);
+        });
+
+        it('should leave a share alone that does not answer (a sleeping server is not a moved share), and say so', async () => {
+            mounted = [guest, withUser];
+            silent.add(`${guest}/music`);
+            existing.add(`${withUser}/music`);
+
+            expect(await create().relocateMovedSharesAsync()).toEqual([]);
+            relocationMock.verify((x) => x.relocate(It.isAny(), It.isAny()), Times.never());
+            loggerMock.verify(
+                (x) =>
+                    x.warn(
+                        It.is((m: string) => m.includes('did not answer in time')),
+                        It.isAny(),
+                        It.isAny(),
+                    ),
+                Times.once(),
+            );
+        });
+
+        it('should ask each share once, never local folders, and survive one check failing', async () => {
+            const asked: string[] = [];
+            const service = create([`${guest}/music`, `${guest}/more`, '/home/apolox/Music', `${withUser}/x`]);
+            service.checkAsync = (path: string) => {
+                asked.push(path);
+                return path.startsWith(`${withUser}/`) ? Promise.reject(new Error('boom')) : Promise.resolve('there');
+            };
+
+            expect(await service.relocateMovedSharesAsync()).toEqual([]);
+            expect(asked).toEqual([`${guest}/music`, `${withUser}/x`]);
+        });
+    });
+
+    describe('checkAsync (the real one)', () => {
+        const real = (): NetworkShareGuardService =>
+            new NetworkShareGuardService(
+                folderRepositoryMock.object,
+                relocationMock.object,
+                dialogServiceMock.object,
+                translatorServiceMock.object,
+                settings,
+                loggerMock.object,
+            );
+
+        it('should tell what is there from what is not', async () => {
+            expect(await real().checkAsync(__filename)).toBe('there');
+            expect(await real().checkAsync('/no/such/folder')).toBe('missing');
+            expect(await real().checkAsync('a\0b')).toBe('missing');
+        });
+
+        it('should give up on a share that never answers, instead of waiting', async () => {
+            jest.useFakeTimers();
+            const access = jest.spyOn(fs.promises, 'access').mockReturnValue(new Promise<void>(() => undefined));
+            const result = real().checkAsync('/sleeping/share');
+            jest.advanceTimersByTime(NetworkShareGuardService.checkTimeoutMs);
+
+            expect(await result).toBe('no answer');
+            access.mockRestore();
+            jest.useRealTimers();
         });
     });
 
