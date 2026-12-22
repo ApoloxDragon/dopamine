@@ -84,6 +84,13 @@ describe('SongCache', () => {
         expect(Object.keys(readCacheFile().songs)).toEqual(['a.flac']);
     });
 
+    it('should store paths the same way on every system, so Windows and Linux can share a cache on a network drive', () => {
+        expect(SongCache.portable('Band\\1970 - Album\\01 Song.flac', '\\')).toBe('Band/1970 - Album/01 Song.flac');
+        expect(SongCache.portable('Band/1970 - Album/01 Song.flac', '/')).toBe('Band/1970 - Album/01 Song.flac');
+        // A backslash is a normal character in a Linux file name.
+        expect(SongCache.portable('AC\\DC/song.flac', '/')).toBe('AC\\DC/song.flac');
+    });
+
     it('should not write anything when nothing changed', async () => {
         const a = song('a.flac');
         const cache = newCache();

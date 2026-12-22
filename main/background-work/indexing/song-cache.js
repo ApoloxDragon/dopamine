@@ -434,7 +434,15 @@ class SongCache {
     }
 
     #relative(folder, filePath) {
-        return filePath.slice(folder.prefix.length);
+        return SongCache.portable(filePath.slice(folder.prefix.length), path.sep);
+    }
+
+    /**
+     * Paths in the cache always use "/", also on Windows: a cache on a network share is read by every computer that uses it.
+     * On Linux and macOS a "\\" is an ordinary character in a name and stays.
+     */
+    static portable(relative, separator) {
+        return separator === '\\' ? relative.split('\\').join('/') : relative;
     }
 
     #stamp(filePath) {
