@@ -15,6 +15,11 @@ class SongCache {
     static folderName = 'Dopamine';
     static fileName = 'cache.json.gz';
     static version = 1;
+    /**
+     * What read the tags: raise the number when the app reads tags differently, the library version is added by itself.
+     * A cache from another reader is not used, so an update that reads tags better also reaches songs that did not change.
+     */
+    static reader = `1/music-metadata@${require('../../../package.json').dependencies['music-metadata']}`;
     static maximumFileBytes = 64 * 1024 * 1024;
     static maximumJsonBytes = 512 * 1024 * 1024;
     static maximumTextLength = 100000;
@@ -66,9 +71,15 @@ class SongCache {
         }
 
         const entry = folder.entries.get(this.#relative(folder, filePath));
+
+        // Nothing cached: do not ask the (maybe slow, networked) disk about the file here, it is read right after this.
+        if (entry === undefined) {
+            return undefined;
+        }
+
         const stamp = this.#stamp(filePath);
 
-        if (entry === undefined || stamp === undefined || entry.size !== stamp.size || entry.modified !== stamp.modified) {
+        if (stamp === undefined || entry.size !== stamp.size || entry.modified !== stamp.modified) {
             return undefined;
         }
 
@@ -162,6 +173,12 @@ class SongCache {
         ) {
             warn('not a song cache of a version this Dopamine knows, ignored');
             return undefined;
+        }
+
+        if (data.reader !== SongCache.reader) {
+            // Not broken: just made by another version of the app. It is replaced by the next refresh that reads songs.
+            warn(`made by another tag reader (${String(data.reader).slice(0, 60)}), not used`);
+            return new Map();
         }
 
         const entries = new Map();
@@ -342,7 +359,9 @@ class SongCache {
             }
 
             const songs = Object.fromEntries([...folder.entries.entries()].sort(([a], [b]) => a.localeCompare(b)));
-            const data = zlib.gzipSync(JSON.stringify({ version: SongCache.version, writtenAtMs: Date.now(), songs }));
+            const data = zlib.gzipSync(
+                JSON.stringify({ version: SongCache.version, reader: SongCache.reader, writtenAtMs: Date.now(), songs }),
+            );
 
             this.fileSystem.mkdirSync(path.dirname(file), { recursive: true });
 

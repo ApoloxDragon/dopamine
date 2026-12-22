@@ -224,6 +224,7 @@ describe('SongCache', () => {
         const entries = SongCache.parse(
             JSON.stringify({
                 version: 1,
+                reader: SongCache.reader,
                 songs: {
                     'a.flac': good,
                     '../../etc/passwd': good,
@@ -353,6 +354,52 @@ describe('SongCache', () => {
             expect(source).not.toMatch(/rmSync|rmdirSync|recursive:\s*true\s*,?\s*force|rimraf|fs-extra|\.remove\(/);
             expect((source.match(/unlinkSync\(/g) ?? []).length).toBe(1);
         });
+    });
+
+    it('should read songs again after an update that reads tags differently, and replace the cache then', async () => {
+        const a = song('a.flac');
+        const first = newCache();
+        first.put(a, tags('old reader'));
+        first.save([a]);
+        const data = readCacheFile();
+        for (const reader of ['1/music-metadata@0.0.1', undefined, null, 42]) {
+            fs.writeFileSync(cacheFile(), zlib.gzipSync(JSON.stringify({ ...data, reader })));
+            const reads = { create: jest.fn(() => tags('new reader')) };
+            const factory = new CachingFileMetadataFactory(reads, newCache());
+
+            expect((await factory.create(a, false)).title).toBe('new reader');
+            // Another computer's app may still use it: only replaced once there is something to save.
+            expect(fs.existsSync(cacheFile())).toBe(true);
+            factory.songCache.save([a]);
+            expect(readCacheFile().reader).toBe(SongCache.reader);
+            expect(readCacheFile().songs['a.flac'].tags.title).toBe('new reader');
+        }
+        expect(SongCache.reader).toMatch(/^\d+\/music-metadata@\d+\.\d+/);
+    });
+
+    it('should not ask the disk about songs that are not in the cache', () => {
+        const a = song('a.flac');
+        const cache = new SongCache(folders(music), log, () => true, { ...fs, statSync: jest.fn(fs.statSync) });
+
+        expect(cache.get(a)).toBeUndefined();
+        expect(cache.fileSystem.statSync).not.toHaveBeenCalledWith(a);
+    });
+
+    it('should not store a read without the song length, nor serve the cache to a read that wants the cover', async () => {
+        const a = song('a.flac');
+        const reads = { create: jest.fn(() => tags('a')) };
+        const factory = new CachingFileMetadataFactory(reads, newCache());
+
+        await factory.create(a, false, false);
+        await factory.create(a, true);
+        await factory.create(a, false);
+        await factory.create(a, false);
+
+        expect(reads.create.mock.calls.map((x) => x.slice(1))).toEqual([
+            [false, false],
+            [true, true],
+            [false, true],
+        ]);
     });
 
     it('should not cache a song that could not be read', async () => {
