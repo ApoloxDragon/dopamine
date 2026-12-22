@@ -14,6 +14,7 @@ interface Marker {
  */
 @Component({
     selector: 'app-parametric-equalizer-panel',
+    standalone: false,
     templateUrl: './parametric-equalizer-panel.component.html',
     styleUrls: ['./parametric-equalizer-panel.component.scss'],
 })
@@ -210,9 +211,6 @@ export class ParametricEqualizerPanelComponent implements AfterViewInit, OnDestr
         return frequency >= 1000 ? `${Math.round(frequency / 100) / 10}k` : `${Math.round(frequency)}`;
     }
 
-    public trackByIndex(index: number): number {
-        return index;
-    }
 
     private toX(frequency: number): number {
         const min: number = Math.log10(ParametricEqualizer.minimumFrequency);

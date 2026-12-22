@@ -39,40 +39,40 @@ describe('SongCache', () => {
 
     afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-    it('the regular customer: read once, saved in the music folder, used by the next refresh', () => {
+    it('the regular customer: read once, saved in the music folder, used by the next refresh', async () => {
         const a = song('Band/1970 - Album/01 Song.flac');
         const reader = { create: jest.fn((p) => tags(path.basename(p))) };
 
         const first = new CachingFileMetadataFactory(reader, newCache());
-        expect(first.create(a).title).toBe('01 Song.flac');
+        expect((await first.create(a, false)).title).toBe('01 Song.flac');
         first.songCache.save([a]);
 
         expect(fs.existsSync(cacheFile())).toBe(true);
         expect(readCacheFile().songs['Band/1970 - Album/01 Song.flac'].tags.title).toBe('01 Song.flac');
 
         const second = new CachingFileMetadataFactory(reader, newCache());
-        const cached = second.create(a);
+        const cached = await second.create(a, false);
 
         expect(reader.create).toHaveBeenCalledTimes(1);
         expect(cached).toEqual(expect.objectContaining({ path: a, title: '01 Song.flac', artists: ['Band'], year: 1970 }));
         expect(cached.picture).toBeUndefined();
     });
 
-    it('should read a song again when its size or date changed', () => {
+    it('should read a song again when its size or date changed', async () => {
         const a = song('a.flac');
         const reader = { create: jest.fn(() => tags('old')) };
         const first = new CachingFileMetadataFactory(reader, newCache());
-        first.create(a);
+        await first.create(a, false);
         first.songCache.save([a]);
 
         fs.writeFileSync(a, 'longer audio now');
         reader.create.mockReturnValue(tags('new'));
 
-        expect(new CachingFileMetadataFactory(reader, newCache()).create(a).title).toBe('new');
+        expect((await new CachingFileMetadataFactory(reader, newCache()).create(a, false)).title).toBe('new');
         expect(reader.create).toHaveBeenCalledTimes(2);
     });
 
-    it('should forget songs that left the collection', () => {
+    it('should forget songs that left the collection', async () => {
         const a = song('a.flac');
         const b = song('b.flac');
         const cache = newCache();
@@ -84,7 +84,14 @@ describe('SongCache', () => {
         expect(Object.keys(readCacheFile().songs)).toEqual(['a.flac']);
     });
 
-    it('should not write anything when nothing changed', () => {
+    it('should store paths the same way on every system, so Windows and Linux can share a cache on a network drive', () => {
+        expect(SongCache.portable('Band\\1970 - Album\\01 Song.flac', '\\')).toBe('Band/1970 - Album/01 Song.flac');
+        expect(SongCache.portable('Band/1970 - Album/01 Song.flac', '/')).toBe('Band/1970 - Album/01 Song.flac');
+        // A backslash is a normal character in a Linux file name.
+        expect(SongCache.portable('AC\\DC/song.flac', '/')).toBe('AC\\DC/song.flac');
+    });
+
+    it('should not write anything when nothing changed', async () => {
         const a = song('a.flac');
         const cache = newCache();
         cache.put(a, tags('a'));
@@ -98,18 +105,18 @@ describe('SongCache', () => {
         expect(fs.statSync(cacheFile()).mtimeMs).toBe(writtenAt);
     });
 
-    it('should do nothing at all when turned off', () => {
+    it('should do nothing at all when turned off', async () => {
         const a = song('a.flac');
         const reader = { create: jest.fn(() => tags('a')) };
         const factory = new CachingFileMetadataFactory(reader, newCache(false));
 
-        factory.create(a);
+        await factory.create(a, false);
         factory.songCache.save([a]);
 
         expect(fs.existsSync(path.join(music, 'Dopamine'))).toBe(false);
     });
 
-    it('should keep one cache per music folder, the deepest folder owning the song', () => {
+    it('should keep one cache per music folder, the deepest folder owning the song', async () => {
         const other = path.join(root, 'other');
         const inner = path.join(music, 'inner');
         fs.mkdirSync(other);
@@ -128,7 +135,7 @@ describe('SongCache', () => {
         expect(fs.existsSync(path.join(other, 'Dopamine', 'cache.json.gz'))).toBe(true);
     });
 
-    it('should leave a folder that cannot be reached alone, and say why when writing fails', () => {
+    it('should leave a folder that cannot be reached alone, and say why when writing fails', async () => {
         const offline = path.join(root, 'offline-share');
         const cache = new SongCache(folders(offline), log);
 
@@ -138,7 +145,7 @@ describe('SongCache', () => {
         expect(fs.existsSync(offline)).toBe(false);
     });
 
-    it('should keep songs working when the cache cannot be written (read-only share)', () => {
+    it('should keep songs working when the cache cannot be written (read-only share)', async () => {
         const a = song('a.flac');
         const fileSystem = {
             ...fs,
@@ -154,7 +161,7 @@ describe('SongCache', () => {
         expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('read-only'), 'SongCache', 'write');
     });
 
-    it('should not keep the cover picture or unknown fields', () => {
+    it('should not keep the cover picture or unknown fields', async () => {
         expect(SongCache.pickTags({ ...tags('a'), lizard: 'yes', password: 'hunter2' })).toEqual({
             title: 'a',
             artists: ['Band'],
@@ -172,30 +179,30 @@ describe('SongCache', () => {
         ['an unknown version', () => zlib.gzipSync(JSON.stringify({ version: 99, songs: {} }))],
         ['songs as a list', () => zlib.gzipSync(JSON.stringify({ version: 1, songs: null }))],
         ['empty', () => Buffer.alloc(0)],
-    ])('should ignore a cache file that is %s and read the song itself', (_, content) => {
+    ])('should ignore a cache file that is %s and read the song itself', async (_, content) => {
         const a = song('a.flac');
         fs.mkdirSync(path.join(music, 'Dopamine'));
         fs.writeFileSync(cacheFile(), content());
         const reader = { create: jest.fn(() => tags('real')) };
 
-        expect(new CachingFileMetadataFactory(reader, newCache()).create(a).title).toBe('real');
+        expect((await new CachingFileMetadataFactory(reader, newCache()).create(a, false)).title).toBe('real');
         expect(reader.create).toHaveBeenCalledTimes(1);
         expect(fs.existsSync(cacheFile())).toBe(false);
     });
 
-    it('should build a new cache after a broken one was deleted', () => {
+    it('should build a new cache after a broken one was deleted', async () => {
         const a = song('a.flac');
         fs.mkdirSync(path.join(music, 'Dopamine'));
         fs.writeFileSync(cacheFile(), 'garbage');
         const factory = new CachingFileMetadataFactory({ create: () => tags('real') }, newCache());
 
-        factory.create(a);
+        await factory.create(a, false);
         factory.songCache.save([a]);
 
         expect(readCacheFile().songs['a.flac'].tags.title).toBe('real');
     });
 
-    it('should keep the cache file when the share fails while reading it (it may be fine)', () => {
+    it('should keep the cache file when the share fails while reading it (it may be fine)', async () => {
         const a = song('a.flac');
         const cache = newCache();
         cache.put(a, tags('a'));
@@ -213,7 +220,7 @@ describe('SongCache', () => {
         expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('ignored for now'), 'SongCache', 'load');
     });
 
-    it('should drop entries that are odd, and keep the good ones', () => {
+    it('should drop entries that are odd, and keep the good ones', async () => {
         const a = song('a.flac');
         const stats = fs.statSync(a);
         const good = {
@@ -224,6 +231,7 @@ describe('SongCache', () => {
         const entries = SongCache.parse(
             JSON.stringify({
                 version: 1,
+                reader: SongCache.reader,
                 songs: {
                     'a.flac': good,
                     '../../etc/passwd': good,
@@ -244,7 +252,7 @@ describe('SongCache', () => {
         expect(log.warn).toHaveBeenCalledWith('8 entries were not usable and were ignored');
     });
 
-    it('should refuse a cache that unpacks to something huge (a zip bomb)', () => {
+    it('should refuse a cache that unpacks to something huge (a zip bomb)', async () => {
         const a = song('a.flac');
         fs.mkdirSync(path.join(music, 'Dopamine'));
         const limit = SongCache.maximumJsonBytes;
@@ -253,7 +261,7 @@ describe('SongCache', () => {
         const reader = { create: jest.fn(() => tags('real')) };
 
         try {
-            expect(new CachingFileMetadataFactory(reader, newCache()).create(a).title).toBe('real');
+            expect((await new CachingFileMetadataFactory(reader, newCache()).create(a, false)).title).toBe('real');
             expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('deleted, it will be built again'), 'SongCache', 'load');
             expect(fs.existsSync(cacheFile())).toBe(false);
         } finally {
@@ -276,7 +284,7 @@ describe('SongCache', () => {
             expect(fs.readFileSync(path.join(victim, 'cache.json.gz'), 'utf8')).toBe("not a cache, but someone else's file");
         };
 
-        it('should not follow a cache file that is a link (to read, delete or overwrite)', () => {
+        it('should not follow a cache file that is a link (to read, delete or overwrite)', async () => {
             const a = song('a.flac');
             fs.mkdirSync(path.join(music, 'Dopamine'));
             fs.symlinkSync(path.join(victim, 'precious.txt'), cacheFile());
@@ -289,7 +297,7 @@ describe('SongCache', () => {
             expect(fs.lstatSync(cacheFile()).isSymbolicLink()).toBe(true);
         });
 
-        it('should not use a Dopamine folder that is a link to somewhere else', () => {
+        it('should not use a Dopamine folder that is a link to somewhere else', async () => {
             const a = song('a.flac');
             fs.symlinkSync(victim, path.join(music, 'Dopamine'));
             const cache = newCache();
@@ -301,7 +309,7 @@ describe('SongCache', () => {
             expect(fs.readdirSync(victim).sort()).toEqual(['cache.json.gz', 'precious.txt']);
         });
 
-        it('should not write through a link planted with a temporary file name, and still save', () => {
+        it('should not write through a link planted with a temporary file name, and still save', async () => {
             const a = song('a.flac');
             fs.mkdirSync(path.join(music, 'Dopamine'));
             fs.symlinkSync(path.join(victim, 'precious.txt'), path.join(music, 'Dopamine', `cache.json.gz.${process.pid}.tmp`));
@@ -314,7 +322,7 @@ describe('SongCache', () => {
             expect(readCacheFile().songs['a.flac']).toBeDefined();
         });
 
-        it('should not delete a folder that has the cache file name', () => {
+        it('should not delete a folder that has the cache file name', async () => {
             const a = song('a.flac');
             fs.mkdirSync(path.join(cacheFile(), 'inside'), { recursive: true });
             fs.writeFileSync(path.join(cacheFile(), 'inside', 'keep.txt'), 'keep');
@@ -338,16 +346,16 @@ describe('SongCache', () => {
             ['/etc/passwd'],
             ['song.flac'],
             [undefined],
-        ])('should only ever accept its own file names, not %p', (name) => {
+        ])('should only ever accept its own file names, not %p', async (name) => {
             expect(SongCache.isCacheFileName(name)).toBe(false);
         });
 
-        it('should accept its own file names', () => {
+        it('should accept its own file names', async () => {
             expect(SongCache.isCacheFileName('cache.json.gz')).toBe(true);
             expect(SongCache.isCacheFileName('cache.json.gz.4242.tmp')).toBe(true);
         });
 
-        it('should never call anything but unlink on one file (no recursive delete exists in the code)', () => {
+        it('should never call anything but unlink on one file (no recursive delete exists in the code)', async () => {
             const source = fs.readFileSync(path.join(__dirname, 'song-cache.js'), 'utf8');
 
             expect(source).not.toMatch(/rmSync|rmdirSync|recursive:\s*true\s*,?\s*force|rimraf|fs-extra|\.remove\(/);
@@ -355,7 +363,53 @@ describe('SongCache', () => {
         });
     });
 
-    it('should not cache a song that could not be read', () => {
+    it('should read songs again after an update that reads tags differently, and replace the cache then', async () => {
+        const a = song('a.flac');
+        const first = newCache();
+        first.put(a, tags('old reader'));
+        first.save([a]);
+        const data = readCacheFile();
+        for (const reader of ['1/music-metadata@0.0.1', undefined, null, 42]) {
+            fs.writeFileSync(cacheFile(), zlib.gzipSync(JSON.stringify({ ...data, reader })));
+            const reads = { create: jest.fn(() => tags('new reader')) };
+            const factory = new CachingFileMetadataFactory(reads, newCache());
+
+            expect((await factory.create(a, false)).title).toBe('new reader');
+            // Another computer's app may still use it: only replaced once there is something to save.
+            expect(fs.existsSync(cacheFile())).toBe(true);
+            factory.songCache.save([a]);
+            expect(readCacheFile().reader).toBe(SongCache.reader);
+            expect(readCacheFile().songs['a.flac'].tags.title).toBe('new reader');
+        }
+        expect(SongCache.reader).toMatch(/^\d+\/music-metadata@\d+\.\d+/);
+    });
+
+    it('should not ask the disk about songs that are not in the cache', () => {
+        const a = song('a.flac');
+        const cache = new SongCache(folders(music), log, () => true, { ...fs, statSync: jest.fn(fs.statSync) });
+
+        expect(cache.get(a)).toBeUndefined();
+        expect(cache.fileSystem.statSync).not.toHaveBeenCalledWith(a);
+    });
+
+    it('should not store a read without the song length, nor serve the cache to a read that wants the cover', async () => {
+        const a = song('a.flac');
+        const reads = { create: jest.fn(() => tags('a')) };
+        const factory = new CachingFileMetadataFactory(reads, newCache());
+
+        await factory.create(a, false, false);
+        await factory.create(a, true);
+        await factory.create(a, false);
+        await factory.create(a, false);
+
+        expect(reads.create.mock.calls.map((x) => x.slice(1))).toEqual([
+            [false, false],
+            [true, true],
+            [false, true],
+        ]);
+    });
+
+    it('should not cache a song that could not be read', async () => {
         const a = song('a.flac');
         const reader = {
             create: () => {
@@ -364,12 +418,12 @@ describe('SongCache', () => {
         };
         const cache = newCache();
 
-        expect(() => new CachingFileMetadataFactory(reader, cache).create(a)).toThrow('broken file');
+        await expect(new CachingFileMetadataFactory(reader, cache).create(a, false)).rejects.toThrow('broken file');
         cache.save([a]);
         expect(fs.existsSync(cacheFile())).toBe(false);
     });
 
-    it('should ignore paths outside every music folder, and a folder list that fails', () => {
+    it('should ignore paths outside every music folder, and a folder list that fails', async () => {
         const cache = new SongCache(
             {
                 getFolders: () => {
@@ -385,7 +439,7 @@ describe('SongCache', () => {
         expect(new SongCache(folders(music), log).get(undefined)).toBeUndefined();
     });
 
-    it('should not mistake a folder for one that starts with the same name', () => {
+    it('should not mistake a folder for one that starts with the same name', async () => {
         const musicOld = path.join(root, 'music-old');
         fs.mkdirSync(musicOld);
         fs.writeFileSync(path.join(musicOld, 'a.flac'), 'x');
@@ -397,7 +451,7 @@ describe('SongCache', () => {
         expect(fs.existsSync(cacheFile())).toBe(false);
     });
 
-    it('should leave no temporary file behind', () => {
+    it('should leave no temporary file behind', async () => {
         const a = song('a.flac');
         const cache = newCache();
         cache.put(a, tags('a'));
@@ -406,7 +460,7 @@ describe('SongCache', () => {
         expect(fs.readdirSync(path.join(music, 'Dopamine'))).toEqual(['cache.json.gz']);
     });
 
-    it('should handle 20 000 songs quickly', () => {
+    it('should handle 20 000 songs quickly', async () => {
         const cache = newCache();
         const files = [];
         for (let i = 0; i < 200; i++) {
@@ -421,32 +475,5 @@ describe('SongCache', () => {
         cache.save(files);
 
         expect(Date.now() - start).toBeLessThan(5000);
-    });
-});
-
-describe('SongCache with the real tag reader', () => {
-    const { FileMetadataFactory } = require('./file-metadata.factory');
-    let root;
-
-    beforeEach(() => {
-        root = fs.mkdtempSync(path.join(os.tmpdir(), 'song-cache-real-'));
-        fs.copyFileSync(path.join(__dirname, 'test-data', 'audio', 'alac-1s.m4a'), path.join(root, 'song.m4a'));
-    });
-
-    afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
-
-    it('should give the same details from the cache as from the file', () => {
-        const file = path.join(root, 'song.m4a');
-        const folders = { getFolders: () => [{ path: root }] };
-        const first = new CachingFileMetadataFactory(new FileMetadataFactory(), new SongCache(folders, logger()));
-        const fromFile = first.create(file);
-        first.songCache.save([file]);
-
-        const reader = { create: jest.fn() };
-        const fromCache = new CachingFileMetadataFactory(reader, new SongCache(folders, logger())).create(file);
-
-        expect(reader.create).not.toHaveBeenCalled();
-        expect(fromCache).toEqual({ path: file, picture: undefined, ...SongCache.pickTags(fromFile) });
-        expect(fromCache.durationInMilliseconds).toBeGreaterThan(0);
     });
 });

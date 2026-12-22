@@ -15,10 +15,15 @@ export abstract class SettingsBase {
     public abstract followAlbumCoverColor: boolean;
     public abstract skipRemovedFilesDuringRefresh: boolean;
     public abstract downloadMissingAlbumCovers: boolean;
+    public abstract downloadArtistImages: boolean;
     public abstract showArtistImages: boolean;
     public abstract showArtistImagesAsBackground: boolean;
     public abstract showAllFoldersInCollection: boolean;
     public abstract refreshCollectionAutomatically: boolean;
+    public abstract searchShortcut: string;
+    public abstract refreshCollectionShortcut: string;
+    public abstract skipBackwardShortcut: string;
+    public abstract skipForwardShortcut: string;
     public abstract albumsRightPaneWidthPercent: number;
     public abstract foldersLeftPaneWidthPercent: number;
     public abstract artistsLeftPaneWidthPercent: number;
@@ -82,6 +87,7 @@ export abstract class SettingsBase {
     public abstract downloadArtistInformationFromLastFm: boolean;
     public abstract downloadLyricsOnline: boolean;
     public abstract showWaveProgress: boolean;
+    public abstract smoothPlaybackProgress: boolean;
     public abstract useThickSliders: boolean;
     public abstract showAudioVisualizer: boolean;
     public abstract audioVisualizerStyle: string;
@@ -97,6 +103,7 @@ export abstract class SettingsBase {
     public abstract artistSplitSeparators: string;
     public abstract artistSplitExceptions: string;
     public abstract sortPrefixes: string;
+    public abstract pinnedArtists: string;
     public abstract playerType: string;
     public abstract fullPlayerPositionSizeMaximized: string;
     public abstract coverPlayerPosition: string;
@@ -143,4 +150,5 @@ export abstract class SettingsBase {
     public abstract richLyricsLineCount: number;
     public abstract richLyricsFontSize: number;
     public abstract showRefreshNotificationAtStartup: boolean;
+    public abstract playOnSingleClick: boolean;
 }

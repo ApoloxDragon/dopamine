@@ -174,8 +174,8 @@ describe('dopamine.json while indexing', () => {
 
     const accessForDetails = { getDateModifiedInTicks: (p) => Math.round(fs.statSync(p).mtimeMs) };
 
-    it('the regular customer: songs without a details file keep their tags', () => {
-        const track = filler(new AlbumDetails(accessForDetails, logger())).addFileMetadataToTrack(
+    it('the regular customer: songs without a details file keep their tags', async () => {
+        const track = await filler(new AlbumDetails(accessForDetails, logger())).addFileMetadataToTrack(
             new Track(path.join(dir, 'a.flac')),
             false,
         );
@@ -183,14 +183,14 @@ describe('dopamine.json while indexing', () => {
         expect([track.albumTitle, track.year, track.indexingSuccess]).toEqual(['Album (CD1)', 2000, 1]);
     });
 
-    it('should apply the details over the tags, including a new album key, and never touch the music file', () => {
+    it('should apply the details over the tags, including a new album key, and never touch the music file', async () => {
         fs.writeFileSync(
             path.join(dir, 'dopamine.json'),
             '{ "albumTitle": "Album", "year": 1970, "discNumber": 1, "discCount": 2, "genre": "Doom" }',
         );
         const before = fs.readFileSync(path.join(dir, 'a.flac'), 'utf8');
 
-        const track = filler(new AlbumDetails(accessForDetails, logger())).addFileMetadataToTrack(
+        const track = await filler(new AlbumDetails(accessForDetails, logger())).addFileMetadataToTrack(
             new Track(path.join(dir, 'a.flac')),
             false,
         );
@@ -200,9 +200,9 @@ describe('dopamine.json while indexing', () => {
         expect(fs.readFileSync(path.join(dir, 'a.flac'), 'utf8')).toEqual(before);
     });
 
-    it('should make songs out of date when dopamine.json changes, and not before', () => {
+    it('should make songs out of date when dopamine.json changes, and not before', async () => {
         const albumDetailsFor = () => new AlbumDetails(accessForDetails, logger());
-        const track = filler(albumDetailsFor()).addFileMetadataToTrack(new Track(path.join(dir, 'a.flac')), false);
+        const track = await filler(albumDetailsFor()).addFileMetadataToTrack(new Track(path.join(dir, 'a.flac')), false);
         const access = { getFileSizeInBytes: () => 16, getDateModifiedInTicks: (p) => Math.round(fs.statSync(p).mtimeMs) };
 
         expect(new TrackVerifier(access, albumDetailsFor()).isTrackOutOfDate(track)).toBe(false);

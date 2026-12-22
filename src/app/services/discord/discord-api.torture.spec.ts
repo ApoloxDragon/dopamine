@@ -2,11 +2,11 @@
 // Torture tests for what is sent to Discord. Discord drops the whole activity when one text is shorter than 2 or longer
 // than 128 characters, or a value is not what it expects, so every nonsense input must still give a valid activity.
 jest.mock('electron-log', () => ({ __esModule: true, default: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
-import { DiscordApi } from '../../../../main/api/discord/discord-api';
+import { DiscordApi, buildDiscordActivity } from '../../../../main/api/discord/discord-api';
 
 function createApi(): { api: any; client: any } {
     const api: any = new DiscordApi('id');
-    const client = { setActivity: jest.fn(), clearActivity: jest.fn(), destroy: jest.fn() };
+    const client = { setActivity: jest.fn(() => Promise.resolve()), clearActivity: jest.fn(() => Promise.resolve()), destroy: jest.fn() };
     api._client = client;
     api._isReady = true;
     return { api, client };
@@ -27,9 +27,7 @@ const base: any = {
 };
 
 function sent(args: any): any {
-    const { api, client } = createApi();
-    api.setPresence({ ...base, ...args });
-    return client.setActivity.mock.calls[0][0];
+    return buildDiscordActivity({ ...base, ...args });
 }
 
 const isValidText = (text: any): boolean =>
@@ -47,9 +45,11 @@ describe('DiscordApi torture', () => {
             expect.objectContaining({
                 details: 'Warriors Of The North',
                 state: 'Amon Amarth',
-                largeImageText: 'Deceiver Of The Gods (CD1)',
-                startTimestamp: base.startTime,
-                endTimestamp: base.endTime,
+                type: 2,
+                status_display_type: 1,
+                assets: { large_image: 'icon', large_text: 'Deceiver Of The Gods (CD1)', small_image: 'play', small_text: 'Playing' },
+                // Milliseconds: with seconds the progress bar ended in 1970.
+                timestamps: { start: base.startTime, end: base.endTime },
             }),
         );
     });
@@ -76,8 +76,8 @@ describe('DiscordApi torture', () => {
             expect(isValidText(activity[field])).toBe(true);
         }
         // Captions may be left out, but never sent broken.
-        for (const field of ['largeImageText', 'smallImageText']) {
-            expect(activity[field] === undefined || isValidText(activity[field])).toBe(true);
+        for (const field of ['large_text', 'small_text']) {
+            expect(activity.assets[field] === undefined || isValidText(activity.assets[field])).toBe(true);
         }
         expect(activity.details).not.toContain('undefined');
         expect(activity.details).not.toContain('null');
@@ -95,26 +95,26 @@ describe('DiscordApi torture', () => {
     ])('should only send sane timestamps for start %p and end %p', (startTime: any, endTime: any) => {
         const activity = sent({ startTime, endTime });
 
-        for (const value of [activity.startTimestamp, activity.endTimestamp]) {
+        for (const value of [activity.timestamps?.start, activity.timestamps?.end]) {
             expect(value === undefined || (Number.isSafeInteger(value) && value > 0)).toBe(true);
         }
-        if (activity.endTimestamp !== undefined) {
-            expect(activity.endTimestamp).toBeGreaterThan(activity.startTimestamp);
+        if (activity.timestamps?.end !== undefined) {
+            expect(activity.timestamps?.end).toBeGreaterThan(activity.timestamps?.start);
         }
     });
 
     it('should not send timestamps when paused', () => {
         const activity = sent({ shouldSendTimestamps: false });
 
-        expect(activity.startTimestamp).toBeUndefined();
-        expect(activity.endTimestamp).toBeUndefined();
+        expect(activity.timestamps?.start).toBeUndefined();
+        expect(activity.timestamps?.end).toBeUndefined();
     });
 
     it('should send the Dopamine icon instead of a cover URL that is not https or too long', () => {
         for (const key of ['http://img/x.jpg', 'javascript:alert(1)', 'https://' + 'x'.repeat(400), '', undefined]) {
-            expect(sent({ largeImageKey: key }).largeImageKey).toEqual('icon');
+            expect(sent({ largeImageKey: key }).assets.large_image).toEqual('icon');
         }
-        expect(sent({ largeImageKey: 'https://lastfm.freetls.fastly.net/i/u/300x300/abc.png' }).largeImageKey).toEqual(
+        expect(sent({ largeImageKey: 'https://lastfm.freetls.fastly.net/i/u/300x300/abc.png' }).assets.large_image).toEqual(
             'https://lastfm.freetls.fastly.net/i/u/300x300/abc.png',
         );
     });

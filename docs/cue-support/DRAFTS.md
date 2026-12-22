@@ -278,3 +278,14 @@ Open questions for the owner:
 3. Is the always-on home server running Dopamine itself (headless helper), or only serving the files?
 Effort: large and high (network server, migration, merge logic); its own PRs: discovery + pairing, then each sync part,
 then heavy-job delegation.
+
+## D22. Keep the collection tabs in memory: `draft`, not urgent
+
+Every tab in `collection.component.html` is an `@if`, so switching destroys it and builds it again. Keeping visited tabs alive
+(hidden) would make switching back instant and keep the selection.
+
+Why it is a draft: a hidden tab still listens. Each one subscribes to indexing, search, playback and keyboard events
+(Ctrl/Cmd+A selects everything in *every* open tab, "jump to the playing song" would scroll hidden lists), virtual lists
+measure 0 px while hidden, and all covers stay in memory. It needs an "active tab" check in every handler of seven
+components, so many small ways to break something for little gain: tabs now fill 150-210 ms after the click.
+If wanted: start with one tab (Albums) behind a developer option, measure with extra logging ("Tab filled in").

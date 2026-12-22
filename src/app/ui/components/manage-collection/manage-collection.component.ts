@@ -10,6 +10,7 @@ import { SettingsJump, scrollToSettingsSection } from '../settings/settings-sear
     styleUrls: ['./manage-collection.component.scss'],
     encapsulation: ViewEncapsulation.None,
     animations: [enterLeftToRight, enterRightToLeft],
+    standalone: false
 })
 export class ManageCollectionComponent extends AnimatedPage implements OnInit {
     public constructor(public appearanceService: AppearanceServiceBase) {

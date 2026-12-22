@@ -142,7 +142,7 @@ Steps, each its own pull request:
 
 - `node scripts/dev/vuln-report.js`: what is vulnerable, whether it ships in the app, which direct dependency brings it in, and the
   smallest fix (`in-major` = compatible version, usually safe; `major`; `none`). `--check scripts/dev/audit-baseline.json` fails on new
-  critical/high advisories (used in CI on every pull request and weekly); `--write-baseline` after fixing.
+  critical/high advisories (used in CI on every pull request); `--write-baseline` after fixing.
 - `node scripts/dev/apply-overrides.js`: after adding an npm `overrides` entry, makes npm really apply it to already locked packages and
   verifies it. Prefer nested overrides (`{ "<parent>": { "<name>": "<version>" } }`): range keys like `"name@^5"` are not always applied.
 - `scripts/dev/try-fix.sh`: all gates after a dependency change (install, unit and database tests, production build, lint against

@@ -1,3 +1,4 @@
+import { Constants } from '../../../../common/application/constants';
 import { AlbumShelvesComponent } from './album-shelves.component';
 import { AlbumModel } from '../../../../services/album/album-model';
 
@@ -54,5 +55,12 @@ describe('AlbumShelvesComponent', () => {
         expect(component.recentlyAdded[0].albumKey).toEqual('k49999');
         expect(component.recentlyPlayed[0].albumKey).toEqual('k0');
         expect(Date.now() - started).toBeLessThan(1000);
+    });
+
+    it('should give albums without a cover the disc icon, not an invisible picture', () => {
+        const has = (artworkPath: unknown): boolean => AlbumShelvesComponent.prototype.hasCover({ artworkPath } as unknown as AlbumModel);
+
+        expect(has('file:///covers/album-1.jpg')).toBe(true);
+        expect([has(Constants.emptyImage), has(''), has(undefined), has(null)]).toEqual([false, false, false, false]);
     });
 });

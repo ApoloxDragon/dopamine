@@ -13,6 +13,7 @@ import { NetworkDrivesService } from '../../../../services/network-drives/networ
  */
 @Component({
     selector: 'app-network-folder-dialog',
+    standalone: false,
     templateUrl: './network-folder-dialog.component.html',
     styleUrls: ['./network-folder-dialog.component.scss'],
 })

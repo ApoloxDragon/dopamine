@@ -15,7 +15,10 @@
 Merging (not rebasing) keeps the history honest: every upstream release shows up as one merge, and our 3.x-apolox
 releases and tags stay valid.
 
-## Where we are (2026-11-20)
+## Where we are
+
+Last merge: 2026-12-22, upstream 3.0.13 (`46870fba`). What it took and the traps: `PROJECT-OVERVIEW.md`, section 4.
+The numbers below are from before that merge (2026-11-20).
 
 From `scripts/dev/upstream-diff.sh`:
 - Shared starting point: upstream on 2026-11-16 (Dopamine 3.0.12 plus website updates). Upstream has had no new commits since.
@@ -64,7 +67,7 @@ Before detaching, the "Sync fork" button on GitHub does the same.
    build, screenshots of every page, the manual smoke test with a **copy** of a real database.
 8. **Version:** the fork follows upstream's major and minor version: upstream 4.0.0 → our `4.0.0-apolox`, then 4.0.1-apolox
    and so on for our own fixes. Change log entry: "Based on Dopamine <version> by Digimezzo" plus what changed.
-9. **PR to `apolox-dev`**, merge builds on all platforms; at release time `apolox-dev` goes into `apolox-master` and the release workflow runs as usual.
+9. **PR to `apolox-dev`**, "Nightly builds" by hand on its branch for all platforms; at release time `apolox-dev` goes into `apolox-master` and the release workflow runs as usual.
 
 ## Database migrations (the riskiest part)
 

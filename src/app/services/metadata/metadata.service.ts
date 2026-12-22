@@ -164,7 +164,7 @@ export class MetadataService {
             ) {
                 const fileMetaData: IFileMetadata = await this.fileMetadataFactory.createAsync(track.path);
                 fileMetaData.rating = track.rating;
-                fileMetaData.save();
+                await fileMetaData.save();
                 this.logger.info(`Saved rating to file '${track.path}'`, 'MetadataService', 'saveTrackRating');
             }
 

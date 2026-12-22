@@ -20,6 +20,7 @@ import { PlaybackService } from '../playback/playback.service';
 import { SchedulerBase } from '../../common/scheduling/scheduler.base';
 import { ArtistArtworkIndexer } from './artist-artwork-indexer';
 import { ArtistArtworkRepositoryBase } from '../../data/repositories/artist-artwork-repository.base';
+import { AlbumArtworkChange, OnlineAlbumArtworkIndexer } from './online-album-artwork-indexer';
 
 @Injectable()
 export class IndexingService implements OnDestroy {
@@ -46,21 +47,25 @@ export class IndexingService implements OnDestroy {
         private settings: SettingsBase,
         private ipcProxy: IpcProxyBase,
         private logger: Logger,
+        private onlineAlbumArtworkIndexer: OnlineAlbumArtworkIndexer,
     ) {
         this.initializeSubscriptions();
     }
 
     public indexingFinished$: Observable<void> = this.indexingFinished.asObservable();
+    public albumArtworkChanged$: Observable<AlbumArtworkChange> = this.onlineAlbumArtworkIndexer.artworkChanged$;
 
     public isIndexingCollection: boolean = false;
 
     public ngOnDestroy(): void {
+        this.onlineAlbumArtworkIndexer.cancel();
         this.subscription.unsubscribe();
     }
 
     public initializeSubscriptions(): void {
         this.subscription.add(
             this.folderService.foldersChanged$.subscribe(() => {
+                this.onlineAlbumArtworkIndexer.cancel();
                 this.foldersHaveChanged = true;
             }),
         );
@@ -85,7 +90,7 @@ export class IndexingService implements OnDestroy {
 
         this.isIndexingCollection = false;
         this.currentIndexingTask = '';
-        this.indexingFinished.next();
+        this.finishIndexing(true);
 
         const unreachable: FoldersUnreachableMessage | undefined = this.unreachableFolders;
         this.unreachableFolders = undefined;
@@ -105,6 +110,9 @@ export class IndexingService implements OnDestroy {
 
     /** Fast refresh: only songs that were added, changed or removed. */
     public async indexCollectionFastAsync(): Promise<void> {
+        if (!this.isIndexingCollection) {
+            this.onlineAlbumArtworkIndexer.cancel();
+        }
         await this.notificationService.refreshingAsync();
         await this.scheduler.sleepAsync(1000); // Wait a bit to ensure user sees a refreshing notification
         this.indexCollection('fast');
@@ -112,6 +120,9 @@ export class IndexingService implements OnDestroy {
 
     /** Full refresh: every song is read again. */
     public async indexCollectionAlwaysAsync(): Promise<void> {
+        if (!this.isIndexingCollection) {
+            this.onlineAlbumArtworkIndexer.cancel();
+        }
         await this.notificationService.refreshingAsync();
         await this.scheduler.sleepAsync(1000); // Wait a bit to ensure user sees a refreshing notification
         this.indexCollection('always');
@@ -145,6 +156,7 @@ export class IndexingService implements OnDestroy {
     }
 
     public async indexAfterTagChangeAsync(fileMetaDatas: IFileMetadata[]): Promise<void> {
+        this.onlineAlbumArtworkIndexer.cancel();
         const tracks: Track[] | undefined = this.trackRepository.getTracksForPaths(fileMetaDatas.map((f) => f.path));
 
         if (!tracks) {
@@ -172,7 +184,7 @@ export class IndexingService implements OnDestroy {
 
         // Refresh UI
         this.playbackService.updateQueueTracks(updatedTracks);
-        this.indexingFinished.next();
+        this.finishIndexing(true);
     }
 
     public async indexAlbumArtworkOnlyAsync(onlyWhenHasNoCover: boolean, overwriteManuallyEditedCovers: boolean = false): Promise<void> {
@@ -199,7 +211,7 @@ export class IndexingService implements OnDestroy {
         await this.albumArtworkIndexer.indexAlbumArtworkAsync();
 
         this.isIndexingCollection = false;
-        this.indexingFinished.next();
+        this.finishIndexing(true);
     }
 
     public async indexArtistArtworkOnlyAsync(
@@ -212,6 +224,7 @@ export class IndexingService implements OnDestroy {
         }
 
         this.isIndexingCollection = true;
+        this.onlineAlbumArtworkIndexer.cancel();
 
         if (onlyWhenHasNoArtwork) {
             await this.artistArtworkIndexer.refreshMissingArtistsArtworkAsync();
@@ -223,11 +236,20 @@ export class IndexingService implements OnDestroy {
         }
 
         this.isIndexingCollection = false;
-        this.indexingFinished.next();
+        this.finishIndexing(false);
     }
 
     public onAlbumGroupingChanged(): void {
+        this.onlineAlbumArtworkIndexer.cancel();
         this.albumGroupingHasChanged = true;
+    }
+
+    private finishIndexing(startOnline: boolean): void {
+        const generation = this.onlineAlbumArtworkIndexer.currentGeneration;
+        this.indexingFinished.next();
+        if (startOnline && !this.isIndexingCollection && this.settings.downloadMissingAlbumCovers) {
+            this.onlineAlbumArtworkIndexer.start(generation);
+        }
     }
 
     private createWorkerArgs(task: string) {
@@ -287,6 +309,7 @@ export class IndexingService implements OnDestroy {
         }
 
         this.isIndexingCollection = true;
+        this.onlineAlbumArtworkIndexer.cancel();
         this.currentIndexingTask = task;
         this.foldersHaveChanged = false;
 

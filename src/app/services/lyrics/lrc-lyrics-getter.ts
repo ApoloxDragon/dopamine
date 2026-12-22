@@ -20,11 +20,20 @@ export class LrcLyricsGetter implements ILyricsGetter {
         }
 
         const lines: string[] = await this.fileAccess.readLinesAsync(lrcFilePath);
-        let lyricsText: string = '';
-        const lyricLines: string[] = [];
-        const timeStamps: number[] = [];
+        return this.parseLrcLines(track, lines, '', LyricsSourceType.lrc);
+    }
 
-        for (const line of lines) {
+    public parseLrcLines(
+        track: TrackModel,
+        lines: string[],
+        sourceName: string = '',
+        sourceType: LyricsSourceType = LyricsSourceType.lrc,
+    ): LyricsModel {
+        let lyricsText: string = '';
+        const timedEntries: Array<{ text: string; timestamp: number }> = [];
+
+        for (const rawLine of lines) {
+            const line: string = rawLine.replace(/^\uFEFF/, '');
             const timestamps: number[] = this.parseTimestamps(line);
 
             if (timestamps.length === 0) {
@@ -34,8 +43,7 @@ export class LrcLyricsGetter implements ILyricsGetter {
             const textContent: string = line.replace(LrcLyricsGetter.timestampRegex, '');
 
             for (const ts of timestamps) {
-                lyricLines.push(textContent);
-                timeStamps.push(ts);
+                timedEntries.push({ text: textContent, timestamp: ts });
             }
 
             if (!StringUtils.isNullOrWhiteSpace(textContent)) {
@@ -51,7 +59,11 @@ export class LrcLyricsGetter implements ILyricsGetter {
             return LyricsModel.empty(track);
         }
 
-        return LyricsModel.timed(track, '', LyricsSourceType.lrc, lyricsText, lyricLines, timeStamps);
+        timedEntries.sort((a, b) => a.timestamp - b.timestamp);
+        const lyricLines: string[] = timedEntries.map((entry) => entry.text);
+        const timeStamps: number[] = timedEntries.map((entry) => entry.timestamp);
+
+        return LyricsModel.timed(track, sourceName, sourceType, lyricsText, lyricLines, timeStamps);
     }
 
     private parseTimestamps(line: string): number[] {

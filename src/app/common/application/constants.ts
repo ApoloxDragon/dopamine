@@ -1,36 +1,7 @@
 import { ExternalComponent } from './external-component';
-import { Language } from './language';
 
 export class Constants {
     public static readonly logFileName: string = 'Dopamine.log';
-
-    public static readonly languages: Language[] = [
-        new Language('ar', 'Arabic', 'العربية', true),
-        new Language('bg', 'Bulgarian', 'Български', true),
-        new Language('cs', 'Czech', 'Čeština', false),
-        new Language('de', 'German', 'Deutsch', false),
-        new Language('el', 'Greek', 'Ελληνικά', true),
-        new Language('en', 'English', 'English', false),
-        new Language('es', 'Spanish', 'Español', false),
-        new Language('fa', 'Farsi', 'فارسی', true),
-        new Language('fr', 'French', 'Français', false),
-        new Language('he', 'Hebrew', 'עברית', true),
-        new Language('hr', 'Croatian', 'Hrvatski', false),
-        new Language('it', 'Italian', 'Italiano', false),
-        new Language('nl', 'Dutch', 'Nederlands', false),
-        new Language('pl', 'Polish', 'Polski', false),
-        new Language('pt-PT', 'Portuguese (Portugal)', 'Português (Portugal)', false),
-        new Language('pt-BR', 'Portuguese (Brazil)', 'Português (Brasil)', false),
-        new Language('ja-JP', 'Japanese', '日本語', true),
-        new Language('ko', 'Korean', '한국어', true),
-        new Language('ku', 'Kurdish', 'Kurdî', false),
-        new Language('ru', 'Russian', 'Русский', true),
-        new Language('sv', 'Swedish', 'Svenska', false),
-        new Language('tr', 'Turkish', 'Türkçe', false),
-        new Language('vi', 'Vietnamese', 'Tiếng Việt', false),
-        new Language('zh-CN', 'Simplified Chinese', '简体中文', true),
-        new Language('zh-TW', 'Traditional Chinese', '繁體中文', true),
-    ];
 
     public static readonly previewApplicationTag: string = 'preview';
     public static readonly releaseCandidateApplicationTag: string = 'rc';
@@ -155,12 +126,6 @@ export class Constants {
             'https://github.com/cheeriojs/cheerio/blob/main/LICENSE',
         ),
         new ExternalComponent(
-            'Discord.js RPC Extension',
-            'A simple RPC client for Discord.',
-            'https://github.com/discordjs/RPC',
-            'https://github.com/discordjs/RPC/blob/master/LICENSE',
-        ),
-        new ExternalComponent(
             'electron-log',
             'Just a simple logging module for your Electron application.',
             'https://github.com/megahertz/electron-log',
@@ -240,6 +205,18 @@ export class Constants {
             'https://github.com/moment/moment/blob/develop/LICENSE',
         ),
         new ExternalComponent(
+            'musicbrainz-api',
+            'JavaScript MusicBrainz API client for reading and submitting metadata.',
+            'https://github.com/Borewit/musicbrainz-api',
+            'https://github.com/Borewit/musicbrainz-api/blob/master/LICENSE.txt',
+        ),
+        new ExternalComponent(
+            'music-metadata',
+            'Audio metadata parsing.',
+            'https://github.com/Borewit/music-metadata',
+            'https://github.com/Borewit/music-metadata/blob/master/LICENSE.txt',
+        ),
+        new ExternalComponent(
             'Node Fetch',
             'A light-weight module that brings Fetch API to Node.js.',
             'https://github.com/node-fetch/node-fetch',
@@ -250,12 +227,6 @@ export class Constants {
             'Sanitize a string to be safe for use as a filename by removing directory paths and invalid characters.',
             'https://github.com/parshap/node-sanitize-filename',
             'https://github.com/parshap/node-sanitize-filename/blob/master/LICENSE.md',
-        ),
-        new ExternalComponent(
-            'TagLib# for Node',
-            'A node.js port of mono/taglib-sharp.',
-            'https://github.com/benrr101/node-taglib-sharp',
-            'https://github.com/benrr101/node-taglib-sharp/blob/develop/LICENSE',
         ),
         new ExternalComponent(
             'TinyColor',

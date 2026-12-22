@@ -6,6 +6,7 @@ import { TranslatorServiceBase } from '../../../services/translator/translator.s
 /** Moon button in the player: sleep timer presets, and the countdown while it runs. */
 @Component({
     selector: 'app-sleep-timer',
+    standalone: false,
     host: { style: 'display: flex; align-items: center' },
     templateUrl: './sleep-timer.component.html',
     styleUrls: ['./sleep-timer.component.scss'],

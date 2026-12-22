@@ -21,7 +21,7 @@ describe('ProductInformation', () => {
             const applicationVersion: string = ProductInformation.applicationVersion;
 
             // Assert
-            expect(applicationVersion).toEqual('3.3.4-apolox');
+            expect(applicationVersion).toEqual('3.4.0-apolox');
         });
     });
 

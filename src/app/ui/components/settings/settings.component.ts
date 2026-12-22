@@ -13,6 +13,7 @@ import { SettingsJump, SettingsSearchResult, scrollToSettingsSection } from './s
     styleUrls: ['./settings.component.scss'],
     encapsulation: ViewEncapsulation.None,
     animations: [enterLeftToRight, enterRightToLeft],
+    standalone: false
 })
 export class SettingsComponent extends AnimatedPage {
     public constructor(
