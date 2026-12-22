@@ -1,12 +1,13 @@
-<div
-    *ngIf="this.selectedPage === this.page"
+@if (this.selectedPage === this.page) {
+  <div
     [@enterAnimation]="{
-        value: enterAnimation,
+        value: undefined,
         params: {
             marginLeft: this.marginLeft,
             marginRight: this.marginRight
         }
     }"
->
-    <ng-content></ng-content>
+  >
+  <ng-content></ng-content>
 </div>
+}

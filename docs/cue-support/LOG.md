@@ -432,3 +432,23 @@ None of this replaces trying it in the app with real albums: see "Testing in the
 
 - **2026-12-01** · `Fixed` · Merge of everything into apolox-master: gates green
     - cross-spawn 6.0.6/7.0.6 -> 6.0.10/7.1.2 (npm overrides; build tools only, critical Windows advisories 1250822/1250823 published since the last check); 4 lint errors from 3.3.4 fixed (nickname regex written with escapes, String(userId)); audit baseline updated (glob fixed). try-fix.sh: all gates pass.
+
+- **2026-12-22** · `Changed` · 3.4.0: upstream 3.0.13 merged (Angular 21, Electron 43, RxJS 7, Jest 30, music-metadata, native Discord client)
+    - 34 conflicts; upstream's own bugs fixed on the way (27 template errors, song table click, Discord seconds). Details and traps for next time: PROJECT-OVERVIEW.md section 4.
+    - Checked with: try-fix.sh, 11 CUE scenarios, eq and playback harnesses, app-smoke.js (new), app-screenshots.js, deb build.
+
+- **2026-12-22** · `Fixed` · 3.4.0: overview to-dos and bugs found with the real app
+    - Song cache reader version; share check in the background (3 s, once per share); no stat for uncached songs; Spanish complete; album rows show albums without cover (emptyImage is truthy); Folders page hides the app's own Dopamine folder; search box styles loaded where used.
+
+- **2026-12-22** · `Fixed` · 3.4.0 review after the merge: songs hidden by a sleeping server, lyrics of the wrong song, Windows cache paths, release-mode test
+    - TrackFiller rethrows system errors; failed songs retried; ReplayGain refresh skips unreachable folders; no .lrc for CUE; LRCLIB title/instrumental/length checks; synced lyrics in LyricsCache; F5 = fast refresh; Ctrl+F in Settings.
+    - docs/SESSION-NOTES.md: starting point for new sessions.
+
+- **2026-12-22** · `Changed` · CI: merge builds for Linux only, no weekly check
+    - GitHub most likely turned Actions off on the fork for compute use (28 h in a month, 15 h of it merge builds on every platform). Arch, Mac and Windows: Nightly builds by hand, or a release.
+
+- **2026-12-22** · `Fixed` · npm ci failed on CI (tar 8 with node-gyp 12)
+    - "extract needs input or file" while unpacking the Node headers; not seen in sessions (install scripts skipped, headers cached). node-gyp pinned to 13, try-fix.sh has a clean-install step.
+
+- **2026-12-22** · `Fixed` · Nightly builds: checksum step
+    - The merge kept both ways of passing the Windows installer (ours: separate upload, upstream's: unpack the .7z), so 7z asked to overwrite and aborted. Upstream's way kept.

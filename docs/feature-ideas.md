@@ -73,6 +73,11 @@ The upgrade itself comes first; these features follow it, each its own PR. All h
    from it, instead of a mounted share. Fits the home server (Navidrome is already planned there). A "server" source next
    to the local folders; playback counts and likes stay local. Needs: Subsonic API client (token auth, no password stored
    in plain text), streaming through the existing player, offline handling like the network folders.
+   **Not decided: Jellyfin instead** (one server less to run). Tried on 2026-12-22 with Navidrome 0.64.2 and Jellyfin 12.4:
+   both show a CUE album as one long song, so the shared folder stays the way to play those. Jellyfin lets one device control
+   another (play, pause, next, seek and volume arrived over a connection the player opens itself, so a phone remote without
+   accepting connections); Navidrome's jukebox only plays on the server. Navidrome lists saving the whole play queue
+   (`indexBasedQueue`), not tried. Jellyfin 12 wants `ApiKey=` on the websocket; `api_key=` is refused.
 2. **Bit-perfect output on Linux, with optional EQ.** A native output path (ALSA directly, or PipeWire following the
    file's sample rate) past Chromium's audio engine, which resamples and mixes in float. A "bit-perfect" switch: with the
    EQ off (or flat) and volume at 100%, the samples pass untouched; with the EQ on, no resampling, 64-bit float EQ and
@@ -89,8 +94,39 @@ year in review as an image and with the first song's title, a duplicate finder (
 
 ## Planned for 3.5 (with the Electron security hardening)
 
-The hardening (contextIsolation, a preload with a narrow API, no `@electron/remote`, a Content Security Policy) comes
-first. These features open the app to the network or to devices, which is why they wait for it.
+### The fork becomes **Reuptake** (owner's decision, 2026-12-22)
+
+A music player with privacy in mind; no tough-guy branding. The name comes with 3.5.0 and not before: until the hardening is
+done the window still has full access to the computer, and the name should be true from day one. On 2026-12-22 there was no
+music player called Reuptake on GitHub, and nothing by that name on the Snap Store, Flathub, the AUR or npm (not a trademark
+check).
+
+What it stands for, and what new features are measured against:
+1. Anything that goes online is off by default and says what it sends. (True today: Last.fm, ListenBrainz, Discord, lyrics,
+   covers and the update check are all off until switched on.)
+2. Your own network before the internet.
+3. Convenience is fine when it can be seen and turned off.
+
+What the rename needs:
+- A new app name, icon and `appId`. Today it is `com.digimezzo.dopamine`, the same as the original's, so the two get mixed up
+  when both are installed.
+- Settings and library: **copy** them from the old folder at the first start, never move or delete it. Keep reading the
+  `Dopamine` folder next to the music (cache, playlists, ratings, lyrics). The cache's delete checks must know both names.
+- The old package: decide between installing next to it and replacing it (deb `Replaces`/`Conflicts`, Windows installer).
+- Discord and Last.fm show the name their app keys were registered with; check whether the fork needs its own.
+- Code names, file names and folders in the repository stay, so official updates still merge. Credits to Digimezzo and the
+  GPL-3.0 stay. The change log intro and the README get the new name.
+
+### Order of the work
+
+1. **Hardening** (contextIsolation, a preload with a narrow API, no `@electron/remote`, a Content Security Policy). About 60
+   places in the window's code use Node or Electron directly today. Also: ChartLyrics and part of the Last.fm lookups still go
+   out over plain http; use https or drop them.
+2. **Simplification** (owner's wish: less code, fewer ways to get hurt), in small tested pull requests, not one rewrite:
+   first the 34 files that exist twice (window and background work, about 2,700 lines), then the largest ones (`settings.ts`,
+   `playback.service.ts`). Most of the code is upstream's and the fork adds about 11,700 lines: every upstream file that is
+   rewritten makes the next official update harder to merge, so start with our own and the doubled ones.
+3. The features below. They open the app to the network or to devices, which is why they wait for the hardening.
 
 1. **Phone remote.** Control playback from a phone on the home network: a small local web page (play/pause, next,
    volume, queue, likes). Off by default, local network only, paired with a code shown in the app, no internet service.

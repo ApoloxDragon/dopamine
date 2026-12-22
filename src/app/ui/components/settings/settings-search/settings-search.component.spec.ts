@@ -1,3 +1,4 @@
+import { SettingsMock } from '../../../../testing/settings-mock';
 import { ElementRef } from '@angular/core';
 import { IMock, It, Mock } from 'typemoq';
 import { TranslatorServiceBase } from '../../../../services/translator/translator.service.base';
@@ -105,5 +106,37 @@ describe('SettingsSearchComponent', () => {
 
         component.open();
         expect(component.isOpen).toBe(true);
+    });
+
+    describe('the search shortcut', () => {
+        const press = (init: KeyboardEventInit, handled: boolean = false): KeyboardEvent => {
+            const event = new KeyboardEvent('keydown', { cancelable: true, ...init });
+            if (handled) {
+                event.preventDefault();
+            }
+            return event;
+        };
+
+        it('should go to the box with Ctrl+F, or whatever the shortcut was changed to', () => {
+            const settings = new SettingsMock();
+            settings.searchShortcut = 'Ctrl+KeyF';
+            const input = document.createElement('input');
+            document.body.appendChild(input);
+            component = new SettingsSearchComponent(translatorServiceMock.object, new ElementRef(host), settings);
+            component.input = new ElementRef(input);
+
+            component.onDocumentKeyDown(press({ key: 'f', code: 'KeyF' }));
+            component.onDocumentKeyDown(press({ key: 'f', code: 'KeyF', ctrlKey: true }, true));
+            expect(document.activeElement).not.toBe(input);
+
+            const shortcut = press({ key: 'f', code: 'KeyF', ctrlKey: true });
+            component.onDocumentKeyDown(shortcut);
+            expect(document.activeElement).toBe(input);
+            expect(shortcut.defaultPrevented).toBe(true);
+        });
+
+        it('should do nothing before the box is there', () => {
+            expect(() => component.onDocumentKeyDown(press({ key: 'f', code: 'KeyF', ctrlKey: true }))).not.toThrow();
+        });
     });
 });

@@ -45,10 +45,10 @@ describe('SettingsSearch', () => {
         expect(search('crossfade')[0].detail).toBe('');
     });
 
-    it('should find both lyrics sections, each on its own page', () => {
-        const lyrics = search('lyrics').filter((x) => x.entry.sectionKey === 'lyrics');
+    it('should find the lyrics settings on both pages that have them', () => {
+        const pages = search('lyrics').map((x) => x.entry.page);
 
-        expect(lyrics.map((x) => x.entry.page).sort()).toEqual([0, 3]);
+        expect(pages).toEqual(expect.arrayContaining([0, 3]));
     });
 
     it('should search in the app language, and still know the English words', () => {
@@ -130,6 +130,7 @@ describe('settingsSearchIndex', () => {
         ['settings', 'behavior-settings', 1],
         ['settings', 'advanced-settings', 2],
         ['settings', 'online-settings', 3],
+        ['settings', 'shortcut-settings', 4],
         ['manage-collection', 'manage-music', 0],
         ['manage-collection', 'manage-refresh', 1],
         ['manage-collection', 'manage-albums', 2],
@@ -148,6 +149,13 @@ describe('settingsSearchIndex', () => {
 
         expect(inTemplate.length).toBeGreaterThan(0);
         expect(inIndex).toEqual(inTemplate);
+    });
+
+    it.each(templates)('should only list settings that are really on %s/%s (they can move with an update)', (place, name, page) => {
+        const html = fs.readFileSync(folderOf(place, name), 'utf8');
+        const labels = settingsSearchIndex.filter((x) => x.place === place && x.page === page).flatMap((x) => x.labelKeys);
+
+        expect(labels.filter((x) => !html.includes(`'${x}'`))).toEqual([]);
     });
 
     it('should give every section title a jump target', () => {

@@ -2,14 +2,15 @@
     <div class="statistics p-3">
         <div class="statistics__header">
             <div class="statistics__periods">
-                <div
-                    *ngFor="let period of periods"
-                    class="statistics__period"
-                    [class.statistics__period--selected]="period.id === selectedPeriod.id"
-                    (click)="selectPeriod(period)"
-                >
-                    {{ period.translationKey | translate }}
-                </div>
+                @for (period of periods; track period) {
+                    <div
+                        class="statistics__period"
+                        [class.statistics__period--selected]="period.id === selectedPeriod.id"
+                        (click)="selectPeriod(period)"
+                    >
+                        {{ period.translationKey | translate }}
+                    </div>
+                }
             </div>
             <div class="secondary-text smaller">{{ 'statistics-description' | translate }}</div>
             <div class="statistics__detailed">
@@ -18,71 +19,82 @@
             </div>
         </div>
 
-        <div *ngIf="!hasData" class="statistics__empty secondary-text">
-            <i class="las la-headphones statistics__empty-icon"></i>
-            <div>{{ 'no-listening-history' | translate }}</div>
-        </div>
-
-        <div class="statistics__year" *ngIf="yearInReview as review">
-            <div class="statistics__section-title pointer" (click)="showYearInReview = !showYearInReview">
-                <i class="las la-gift statistics__section-icon"></i>
-                {{ (review.isYearEnd ? 'year-in-review-title' : 'year-in-review-title-so-far') | translate: { year: review.year } }}
-                <i class="las ml-1" [ngClass]="showYearInReview ? 'la-angle-down' : 'la-angle-right'"></i>
+        @if (!hasData) {
+            <div class="statistics__empty secondary-text">
+                <i class="las la-headphones statistics__empty-icon"></i>
+                <div>{{ 'no-listening-history' | translate }}</div>
             </div>
-            <ng-container *ngIf="showYearInReview">
-                <div class="statistics__summary">
-                    <div class="statistics__card statistics__card--hero">
-                        <i class="las la-headphones statistics__card-icon"></i>
-                        <div class="statistics__card-value">
-                            {{ review.summary.listenedMs | formatTotalDuration: settings.useCompactTotalDuration }}
-                        </div>
-                        <div class="statistics__card-label">{{ 'listening-time' | translate }}</div>
-                    </div>
-                    <ng-container
-                        *ngTemplateOutlet="card; context: { icon: 'la-play-circle', value: review.summary.plays, label: 'plays' }"
-                    ></ng-container>
-                    <ng-container
-                        *ngTemplateOutlet="
-                            card;
-                            context: { icon: 'la-fire', value: review.longestStreakDays, label: 'year-in-review-longest-streak' }
-                        "
-                    ></ng-container>
-                    <div class="statistics__card" *ngIf="review.mostPlayedDay as day">
-                        <i class="las la-calendar-day statistics__card-icon"></i>
-                        <div class="statistics__card-value">{{ day.day }}</div>
-                        <div class="statistics__card-label">{{ 'year-in-review-most-played-day' | translate }}</div>
-                    </div>
-                    <div class="statistics__card" *ngIf="review.firstListenMs">
-                        <i class="las la-seedling statistics__card-icon"></i>
-                        <div class="statistics__card-value">{{ review.firstListenMs | date: 'mediumDate' }}</div>
-                        <div class="statistics__card-label">{{ 'year-in-review-first-listen' | translate }}</div>
-                    </div>
+        }
+
+        @if (yearInReview; as review) {
+            <div class="statistics__year">
+                <div class="statistics__section-title pointer" (click)="showYearInReview = !showYearInReview">
+                    <i class="las la-gift statistics__section-icon"></i>
+                    {{ (review.isYearEnd ? 'year-in-review-title' : 'year-in-review-title-so-far') | translate: { year: review.year } }}
+                    <i class="las ml-1" [ngClass]="showYearInReview ? 'la-angle-down' : 'la-angle-right'"></i>
                 </div>
-                <div class="statistics__tops">
-                    <div
-                        *ngFor="
-                            let list of [
+                @if (showYearInReview) {
+                    <div class="statistics__summary">
+                        <div class="statistics__card statistics__card--hero">
+                            <i class="las la-headphones statistics__card-icon"></i>
+                            <div class="statistics__card-value">
+                                {{ review.summary.listenedMs | formatTotalDuration: settings.useCompactTotalDuration }}
+                            </div>
+                            <div class="statistics__card-label">{{ 'listening-time' | translate }}</div>
+                        </div>
+                        <ng-container
+                            *ngTemplateOutlet="card; context: { icon: 'la-play-circle', value: review.summary.plays, label: 'plays' }"
+                        ></ng-container>
+                        <ng-container
+                            *ngTemplateOutlet="
+                                card;
+                                context: { icon: 'la-fire', value: review.longestStreakDays, label: 'year-in-review-longest-streak' }
+                            "
+                        ></ng-container>
+                        @if (review.mostPlayedDay; as day) {
+                            <div class="statistics__card">
+                                <i class="las la-calendar-day statistics__card-icon"></i>
+                                <div class="statistics__card-value">{{ day.day }}</div>
+                                <div class="statistics__card-label">{{ 'year-in-review-most-played-day' | translate }}</div>
+                            </div>
+                        }
+                        @if (review.firstListenMs) {
+                            <div class="statistics__card">
+                                <i class="las la-seedling statistics__card-icon"></i>
+                                <div class="statistics__card-value">{{ review.firstListenMs | date: 'mediumDate' }}</div>
+                                <div class="statistics__card-label">{{ 'year-in-review-first-listen' | translate }}</div>
+                            </div>
+                        }
+                    </div>
+                    <div class="statistics__tops">
+                        @for (
+                            list of [
                                 { key: 'top-tracks', items: review.topTracks },
                                 { key: 'top-albums', items: review.topAlbums },
                                 { key: 'top-artists', items: review.topArtists },
-                            ]
-                        "
-                    >
-                        <div class="statistics__section-title">{{ list.key | translate }}</div>
-                        <div class="statistics__top-row" *ngFor="let item of list.items; let i = index">
-                            <div class="statistics__rank" [ngClass]="{ 'statistics__rank--top': i === 0 }">{{ i + 1 }}</div>
-                            <div class="statistics__top-text">
-                                <div class="ellipsis">{{ item.title }}</div>
-                                <div class="ellipsis secondary-text">{{ item.subtitle }}</div>
+                            ];
+                            track list
+                        ) {
+                            <div>
+                                <div class="statistics__section-title">{{ list.key | translate }}</div>
+                                @for (item of list.items; track item; let i = $index) {
+                                    <div class="statistics__top-row">
+                                        <div class="statistics__rank" [ngClass]="{ 'statistics__rank--top': i === 0 }">{{ i + 1 }}</div>
+                                        <div class="statistics__top-text">
+                                            <div class="ellipsis">{{ item.title }}</div>
+                                            <div class="ellipsis secondary-text">{{ item.subtitle }}</div>
+                                        </div>
+                                        <div class="statistics__top-numbers secondary-text">{{ item.plays }} ×</div>
+                                    </div>
+                                }
                             </div>
-                            <div class="statistics__top-numbers secondary-text">{{ item.plays }} ×</div>
-                        </div>
+                        }
                     </div>
-                </div>
-            </ng-container>
-        </div>
+                }
+            </div>
+        }
 
-        <ng-container *ngIf="hasData && overview">
+        @if (hasData && overview) {
             <div class="statistics__summary">
                 <div class="statistics__card statistics__card--hero">
                     <i class="las la-headphones statistics__card-icon"></i>
@@ -107,7 +119,6 @@
                     "
                 ></ng-container>
             </div>
-
             <div class="statistics__tops">
                 <ng-container
                     *ngTemplateOutlet="
@@ -128,8 +139,7 @@
                     "
                 ></ng-container>
             </div>
-
-            <ng-container *ngIf="isDetailed && details">
+            @if (isDetailed && details) {
                 <div class="statistics__summary">
                     <div class="statistics__card statistics__card--accent">
                         <i class="las la-fire statistics__card-icon"></i>
@@ -146,7 +156,7 @@
                             }
                         "
                     ></ng-container>
-                    <ng-container *ngIf="hasDetails">
+                    @if (hasDetails) {
                         <ng-container
                             *ngTemplateOutlet="
                                 card;
@@ -168,74 +178,94 @@
                             </div>
                             <div class="statistics__card-label">{{ 'average-completion' | translate }}</div>
                         </div>
-                    </ng-container>
+                    }
                 </div>
-                <div *ngIf="!hasDetails" class="statistics__note secondary-text smaller">
-                    <i class="las la-info-circle"></i> {{ 'detailed-statistics-empty' | translate }}
-                </div>
-
-                <div *ngIf="hasDetails" class="statistics__tops">
-                    <div *ngIf="details.mostSkipped.length > 0" class="statistics__top">
-                        <ng-container
-                            *ngTemplateOutlet="sectionTitle; context: { title: 'most-skipped', icon: 'la-forward' }"
-                        ></ng-container>
-                        <div *ngFor="let item of details.mostSkipped; let i = index" class="statistics__top-row">
-                            <div class="statistics__top-share" [style.width.%]="skipRate(item)"></div>
-                            <div class="statistics__rank" [class.statistics__rank--top]="i < 3">{{ i + 1 }}</div>
-                            <div class="statistics__top-text">
-                                <div class="ellipsis">{{ item.title }}</div>
-                                <div *ngIf="item.subtitle" class="ellipsis secondary-text smaller">{{ item.subtitle }}</div>
-                            </div>
-                            <div class="statistics__top-numbers secondary-text smaller">
-                                {{ 'skipped-of-plays' | translate: { skipped: item.skipped, plays: item.sessions } }}
-                            </div>
-                        </div>
+                @if (!hasDetails) {
+                    <div class="statistics__note secondary-text smaller">
+                        <i class="las la-info-circle"></i> {{ 'detailed-statistics-empty' | translate }}
                     </div>
-                    <div *ngIf="details.alwaysFinished.length > 0" class="statistics__top">
-                        <ng-container
-                            *ngTemplateOutlet="sectionTitle; context: { title: 'always-finished', icon: 'la-heart' }"
-                        ></ng-container>
-                        <div *ngFor="let item of details.alwaysFinished; let i = index" class="statistics__top-row">
-                            <div class="statistics__rank" [class.statistics__rank--top]="i < 3">{{ i + 1 }}</div>
-                            <div class="statistics__top-text">
-                                <div class="ellipsis">{{ item.title }}</div>
-                                <div *ngIf="item.subtitle" class="ellipsis secondary-text smaller">{{ item.subtitle }}</div>
+                }
+                @if (hasDetails) {
+                    <div class="statistics__tops">
+                        @if (details.mostSkipped.length > 0) {
+                            <div class="statistics__top">
+                                <ng-container
+                                    *ngTemplateOutlet="sectionTitle; context: { title: 'most-skipped', icon: 'la-forward' }"
+                                ></ng-container>
+                                @for (item of details.mostSkipped; track item; let i = $index) {
+                                    <div class="statistics__top-row">
+                                        <div class="statistics__top-share" [style.width.%]="skipRate(item)"></div>
+                                        <div class="statistics__rank" [class.statistics__rank--top]="i < 3">{{ i + 1 }}</div>
+                                        <div class="statistics__top-text">
+                                            <div class="ellipsis">{{ item.title }}</div>
+                                            @if (item.subtitle) {
+                                                <div class="ellipsis secondary-text smaller">{{ item.subtitle }}</div>
+                                            }
+                                        </div>
+                                        <div class="statistics__top-numbers secondary-text smaller">
+                                            {{ 'skipped-of-plays' | translate: { skipped: item.skipped, plays: item.sessions } }}
+                                        </div>
+                                    </div>
+                                }
                             </div>
-                            <div class="statistics__top-numbers secondary-text smaller">
-                                {{ 'finished-times' | translate: { count: item.completed } }}
+                        }
+                        @if (details.alwaysFinished.length > 0) {
+                            <div class="statistics__top">
+                                <ng-container
+                                    *ngTemplateOutlet="sectionTitle; context: { title: 'always-finished', icon: 'la-heart' }"
+                                ></ng-container>
+                                @for (item of details.alwaysFinished; track item; let i = $index) {
+                                    <div class="statistics__top-row">
+                                        <div class="statistics__rank" [class.statistics__rank--top]="i < 3">{{ i + 1 }}</div>
+                                        <div class="statistics__top-text">
+                                            <div class="ellipsis">{{ item.title }}</div>
+                                            @if (item.subtitle) {
+                                                <div class="ellipsis secondary-text smaller">{{ item.subtitle }}</div>
+                                            }
+                                        </div>
+                                        <div class="statistics__top-numbers secondary-text smaller">
+                                            {{ 'finished-times' | translate: { count: item.completed } }}
+                                        </div>
+                                    </div>
+                                }
                             </div>
-                        </div>
+                        }
                     </div>
-                </div>
-
+                }
                 <div class="statistics__charts">
-                    <div *ngIf="details.heatmap.maxMs > 0" class="statistics__panel">
-                        <ng-container
-                            *ngTemplateOutlet="sectionTitle; context: { title: 'when-you-listen', icon: 'la-clock' }"
-                        ></ng-container>
-                        <div class="statistics__heatmap">
-                            <div></div>
-                            <div *ngFor="let hour of hours" class="statistics__heatmap-hour secondary-text">
-                                {{ hour % 3 === 0 ? hour : '' }}
+                    @if (details.heatmap.maxMs > 0) {
+                        <div class="statistics__panel">
+                            <ng-container
+                                *ngTemplateOutlet="sectionTitle; context: { title: 'when-you-listen', icon: 'la-clock' }"
+                            ></ng-container>
+                            <div class="statistics__heatmap">
+                                <div></div>
+                                @for (hour of hours; track hour) {
+                                    <div class="statistics__heatmap-hour secondary-text">
+                                        {{ hour % 3 === 0 ? hour : '' }}
+                                    </div>
+                                }
+                                @for (row of details.heatmap.cells; track row; let day = $index) {
+                                    <div class="statistics__heatmap-day secondary-text">{{ weekdays[day] }}</div>
+                                    @for (ms of row; track ms; let hour = $index) {
+                                        <div
+                                            class="statistics__heatmap-cell"
+                                            [title]="weekdays[day] + ' ' + hour + ':00 · ' + (ms | formatTotalDuration: true)"
+                                        >
+                                            <div class="statistics__heatmap-fill" [style.opacity]="heat(ms)"></div>
+                                        </div>
+                                    }
+                                }
                             </div>
-                            <ng-container *ngFor="let row of details.heatmap.cells; let day = index">
-                                <div class="statistics__heatmap-day secondary-text">{{ weekdays[day] }}</div>
-                                <div
-                                    *ngFor="let ms of row; let hour = index"
-                                    class="statistics__heatmap-cell"
-                                    [title]="weekdays[day] + ' ' + hour + ':00 · ' + (ms | formatTotalDuration: true)"
-                                >
-                                    <div class="statistics__heatmap-fill" [style.opacity]="heat(ms)"></div>
-                                </div>
-                            </ng-container>
+                            <div class="statistics__legend secondary-text smaller">
+                                {{ 'less' | translate }}
+                                @for (level of [0.15, 0.4, 0.7, 1]; track level) {
+                                    <span class="statistics__legend-cell" [style.opacity]="level"></span>
+                                }
+                                {{ 'more' | translate }}
+                            </div>
                         </div>
-                        <div class="statistics__legend secondary-text smaller">
-                            {{ 'less' | translate }}
-                            <span *ngFor="let level of [0.15, 0.4, 0.7, 1]" class="statistics__legend-cell" [style.opacity]="level"></span>
-                            {{ 'more' | translate }}
-                        </div>
-                    </div>
-
+                    }
                     <div class="statistics__panel">
                         <ng-container
                             *ngTemplateOutlet="
@@ -248,60 +278,69 @@
                         ></ng-container>
                         <div class="statistics__bar-chart">
                             <div class="statistics__bars">
-                                <div
-                                    *ngFor="let bar of details.bars"
-                                    class="statistics__bar"
-                                    [title]="formatBar(bar) + ' · ' + (bar.listenedMs | formatTotalDuration: true)"
-                                >
-                                    <div class="statistics__bar-fill" [style.height.%]="barHeight(bar)"></div>
+                                @for (bar of details.bars; track bar) {
+                                    <div
+                                        class="statistics__bar"
+                                        [title]="formatBar(bar) + ' · ' + (bar.listenedMs | formatTotalDuration: true)"
+                                    >
+                                        <div class="statistics__bar-fill" [style.height.%]="barHeight(bar)"></div>
+                                    </div>
+                                }
+                            </div>
+                            @if (details.bars.length > 1) {
+                                <div class="statistics__bars-axis secondary-text smaller">
+                                    <span>{{ formatBar(details.bars[0]) }}</span>
+                                    <span>{{ formatBar(details.bars[details.bars.length - 1]) }}</span>
                                 </div>
-                            </div>
-                            <div *ngIf="details.bars.length > 1" class="statistics__bars-axis secondary-text smaller">
-                                <span>{{ formatBar(details.bars[0]) }}</span>
-                                <span>{{ formatBar(details.bars[details.bars.length - 1]) }}</span>
-                            </div>
+                            }
                         </div>
                     </div>
                 </div>
-            </ng-container>
-
+            }
             <ng-container *ngTemplateOutlet="sectionTitle; context: { title: 'listening-history', icon: 'la-history' }"></ng-container>
             <div class="statistics__history">
-                <div *ngFor="let item of history" class="statistics__history-row">
-                    <div class="statistics__history-date secondary-text">{{ formatDateTime(item.startedAtMs) }}</div>
-                    <div class="statistics__history-track ellipsis">
-                        <span>{{ item.title }}</span>
-                        <span class="secondary-text"> · {{ item.artists }}</span>
+                @for (item of history; track item) {
+                    <div class="statistics__history-row">
+                        <div class="statistics__history-date secondary-text">{{ formatDateTime(item.startedAtMs) }}</div>
+                        <div class="statistics__history-track ellipsis">
+                            <span>{{ item.title }}</span>
+                            <span class="secondary-text"> · {{ item.artists }}</span>
+                        </div>
+                        <div class="statistics__history-album ellipsis secondary-text">{{ item.albumTitle }}</div>
+                        <div class="statistics__history-duration secondary-text">
+                            @if (item.endReason === endReasons.skipped) {
+                                <span class="statistics__chip">{{ 'skipped-plays' | translate }}</span>
+                            }
+                            @if (item.endReason === endReasons.stopped) {
+                                <span class="statistics__chip">{{ 'stopped-plays' | translate }}</span>
+                            }
+                            {{ item.listenedMs | formatTrackDuration }}
+                        </div>
+                        @if (item.heardParts.length > 0) {
+                            <div class="statistics__history-parts">
+                                @for (part of item.heardParts; track part) {
+                                    <div
+                                        class="statistics__history-part"
+                                        [style.left.%]="part.from * 100"
+                                        [style.width.%]="(part.to - part.from) * 100"
+                                    ></div>
+                                }
+                            </div>
+                        }
                     </div>
-                    <div class="statistics__history-album ellipsis secondary-text">{{ item.albumTitle }}</div>
-                    <div class="statistics__history-duration secondary-text">
-                        <span *ngIf="item.endReason === endReasons.skipped" class="statistics__chip">{{
-                            'skipped-plays' | translate
-                        }}</span>
-                        <span *ngIf="item.endReason === endReasons.stopped" class="statistics__chip">{{
-                            'stopped-plays' | translate
-                        }}</span>
-                        {{ item.listenedMs | formatTrackDuration }}
-                    </div>
-                    <div *ngIf="item.heardParts.length > 0" class="statistics__history-parts">
-                        <div
-                            *ngFor="let part of item.heardParts"
-                            class="statistics__history-part"
-                            [style.left.%]="part.from * 100"
-                            [style.width.%]="(part.to - part.from) * 100"
-                        ></div>
-                    </div>
+                }
+            </div>
+            @if (canLoadMoreHistory) {
+                <div class="statistics__load-more accent-color" (click)="loadMoreHistory()">
+                    {{ 'load-more' | translate }}
                 </div>
-            </div>
-            <div *ngIf="canLoadMoreHistory" class="statistics__load-more accent-color" (click)="loadMoreHistory()">
-                {{ 'load-more' | translate }}
-            </div>
+            }
             <div class="statistics__clear">
                 <app-icon-text-button icon="las la-trash-alt" (click)="clearHistoryAsync()">{{
                     'clear-listening-history' | translate
                 }}</app-icon-text-button>
             </div>
-        </ng-container>
+        }
     </div>
 </div>
 
@@ -323,22 +362,29 @@
 <ng-template #topList let-title="title" let-icon="icon" let-items="items" let-showSpan="showSpan">
     <div class="statistics__top">
         <ng-container *ngTemplateOutlet="sectionTitle; context: { title: title, icon: icon }"></ng-container>
-        <div *ngFor="let item of items; let i = index; trackBy: trackByKey" class="statistics__top-row">
-            <div class="statistics__top-share" [style.width.%]="share(item, items)"></div>
-            <div class="statistics__rank" [class.statistics__rank--top]="i < 3">{{ i + 1 }}</div>
-            <div class="statistics__top-text">
-                <div class="ellipsis">{{ item.title }}</div>
-                <div *ngIf="item.subtitle" class="ellipsis secondary-text smaller">{{ item.subtitle }}</div>
-                <div *ngIf="showSpan && item.firstPlayedMs" class="ellipsis secondary-text smaller">
-                    {{
-                        'first-and-last-played' | translate: { first: formatDate(item.firstPlayedMs), last: formatDate(item.lastPlayedMs) }
-                    }}
+        @for (item of items; track trackByKey(i, item); let i = $index) {
+            <div class="statistics__top-row">
+                <div class="statistics__top-share" [style.width.%]="share(item, items)"></div>
+                <div class="statistics__rank" [class.statistics__rank--top]="i < 3">{{ i + 1 }}</div>
+                <div class="statistics__top-text">
+                    <div class="ellipsis">{{ item.title }}</div>
+                    @if (item.subtitle) {
+                        <div class="ellipsis secondary-text smaller">{{ item.subtitle }}</div>
+                    }
+                    @if (showSpan && item.firstPlayedMs) {
+                        <div class="ellipsis secondary-text smaller">
+                            {{
+                                'first-and-last-played'
+                                    | translate: { first: formatDate(item.firstPlayedMs), last: formatDate(item.lastPlayedMs) }
+                            }}
+                        </div>
+                    }
+                </div>
+                <div class="statistics__top-numbers secondary-text smaller">
+                    <div class="statistics__top-time">{{ item.listenedMs | formatTotalDuration: true }}</div>
+                    <div>{{ item.plays }} {{ 'plays' | translate | lowercase }}</div>
                 </div>
             </div>
-            <div class="statistics__top-numbers secondary-text smaller">
-                <div class="statistics__top-time">{{ item.listenedMs | formatTotalDuration: true }}</div>
-                <div>{{ item.plays }} {{ 'plays' | translate | lowercase }}</div>
-            </div>
-        </div>
+        }
     </div>
 </ng-template>

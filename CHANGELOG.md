@@ -3,6 +3,47 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.0-apolox] - 2026-12-22
+
+A big step under the hood: everything new from official Dopamine 3.0.13 and 3.0.14, on a completely renewed base that is
+faster and safer. ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.13 by Digimezzo.
+
+### Added
+
+- From official Dopamine: pin artists to the top of the list, play songs with a single click (Settings, Behavior), a
+  Neon theme, a page in Settings to choose your keyboard shortcuts, arrow keys that skip 10 seconds back or forward, a
+  progress bar that flows smoothly, and lyrics that follow the song from LRCLIB, kept on your computer once downloaded.
+- The app is now completely in Spanish, including everything this version adds to Dopamine.
+
+### Changed
+
+- Adding music is several times faster.
+- After an update that reads your songs' details better, a Full refresh now reads the songs again instead of reusing the
+  song cache.
+- Many known security problems in the parts Dopamine is built with are gone.
+
+### Fixed
+
+- Playing a song by clicking it in the Songs page works again (it was broken in official Dopamine 3.0.13).
+- A home server that is asleep can't keep Dopamine's window from appearing any more.
+- Songs on a home server no longer disappear from your collection when the server falls asleep during a refresh, or when you
+  refresh ReplayGain while it is off. Songs that disappeared this way come back with the next refresh.
+- Downloaded lyrics are checked better: no lyrics of another song by the same artist, and none for instrumental songs.
+  Synced lyrics stay synced the next time you play the song, also for albums with a CUE sheet.
+- A song cache on a shared drive now works for Windows and Linux computers at the same time.
+- Albums without a cover were invisible in "Recently added", "Recently played" and "Liked albums".
+- The Folders page no longer shows Dopamine's own folder (with the song cache) between your music.
+
+### Good to know
+
+- The way song details are read is completely new. If a song looks different than before, run a Full refresh (Settings,
+  Collection, Refresh) once, and let us know if it stays wrong.
+- With "Download lyrics online" on, synced lyrics are saved as a small .lrc file next to the song (not for CUE albums), so
+  other players can use them too.
+- F5 refreshes quickly (only what changed) and Ctrl+F also works in Settings. Both can be changed in Settings, Keyboard
+  shortcuts.
+- As always with a big update: keep a copy of your library database if it matters to you.
+
 ## [3.3.4-apolox] - 2026-11-26
 
 Music on a home server keeps playing, even after a restart. ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.12 by Digimezzo.
@@ -219,6 +260,43 @@ ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.12 by Digimezzo.
 
 - Album covers missing or outdated on the lock screen and in the operating system's media controls (large covers and cached covers were not shown)
 - Long song titles no longer make Discord drop the Rich Presence
+## [3.0.14] - 2026-12-21
+
+### Fixed
+
+- Translations are not sorted alphabetically
+- Translation updates are not visible when custom translation is available
+
+## [3.0.13] - 2026-12-20
+
+### Added
+
+- Downloaded lyrics are now cached to disk to avoid downloading again
+- It is now possible to pin artists to the top of the artist list (Thank you @JeongJongMun)
+- The progress bar now flows more smoothly
+- LRCLIB synced lyrics provider with .lrc caching (Thank you @dbqp01)
+- Replace discord-rpc with native IPC client (Thank you @dbqp01)
+- Settings screen to configure keyboard shortcuts
+- Pressing arrow keys skips song 10 seconds forward or backward
+- Click or double-click on tray icon in Windows shows the main window
+
+### Changed
+
+- Massive indexing speed improvements
+- Replaced TagLib with music-metadata for reading and editing audio metadata
+- Artist lookups on MusicBrainz now use musicbrainz-api, which keeps to the MusicBrainz rate limits
+- Improved downloading of album covers from Last.fm (Thank you @dbqp01)
+- Updated the Italian translation (Thank you @413Michele)
+- Updated the Simplified Chinese translation (Thank you @jeremyooh)
+- Updated the Vietnamese translation (Thank you @honhatduy)
+
+### Fixed
+
+- Smart playlist text rules now correctly match values with uppercase accented letters (Thank you @vefose)
+- Multiple critical security vulnerabilities
+- Duplicate tracks caused by differences in file path capitalization on Windows
+- Out of order timed lyrics are not shown chronologically
+- Some Album Images not displaying
 
 ## [3.0.12] - 2026-11-07
 
@@ -232,13 +310,14 @@ ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.12 by Digimezzo.
 - Skipping of prefixes in the artists screen has been re-added, but this time it's configurable.
 - It is now possible to create and use your own translations
 - Flatpak installation via FlatPark (Thank you @jing2uo)
+- Option to start playing songs with single click
 
 ### Changed
 
 - Updated the German translation (Thank you @mgfirewater)
 - Updated the Portuguese (Brazil) translation (Thank you @henrique-coder)
 - Updated the Turkish translation (Thank you @mertssmnoglu)
- 
+
 ### Fixed
 
 - Wave progress bar glitches
@@ -298,7 +377,6 @@ ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.12 by Digimezzo.
 - Added an equalizer
 - Added a clear selection button on artists, genres, albums, playlist folders and playlists screens.
 - Added an option to show a more compact total duration in songs lists
-
 
 ### Changed
 

@@ -15,6 +15,7 @@ import { AppearanceServiceBase } from './services/appearance/appearance.service.
 import { NavigationServiceBase } from './services/navigation/navigation.service.base';
 import { AddToPlaylistMenu } from './ui/components/add-to-playlist-menu';
 import { DesktopBase } from './common/io/desktop.base';
+import { FileAccessBase } from './common/io/file-access.base';
 import { AudioVisualizer } from './services/playback/audio-visualizer';
 import { LifetimeService } from './services/lifetime/lifetime.service';
 import { ListeningTrackerService } from './services/statistics/listening-tracker.service';
@@ -26,6 +27,8 @@ import { FolderServiceBase } from './services/folder/folder.service.base';
 import { Track } from './data/entities/track';
 import { NetworkShareGuardService } from './services/network-drives/network-share-guard.service';
 import { DevBuildService } from './services/dev-build/dev-build.service';
+import { SettingsMock } from './testing/settings-mock';
+import { PlaybackService } from './services/playback/playback.service';
 
 describe('AppComponent', () => {
     let databaseMigratorMock: IMock<DatabaseMigratorBase>;
@@ -44,6 +47,7 @@ describe('AppComponent', () => {
 
     let addToPlaylistMenuMock: IMock<AddToPlaylistMenu>;
     let desktopMock: IMock<DesktopBase>;
+    let fileAccessMock: IMock<FileAccessBase>;
     let loggerMock: IMock<Logger>;
     let matDrawerMock: IMock<MatDrawer>;
 
@@ -54,6 +58,8 @@ describe('AppComponent', () => {
     let folderServiceMock: IMock<FolderServiceBase>;
     let networkShareGuardMock: IMock<NetworkShareGuardService>;
     let devBuildServiceMock: IMock<DevBuildService>;
+    let playbackServiceMock: IMock<PlaybackService>;
+    let settings: SettingsMock;
 
     let showNowPlayingRequestedMock: Subject<void>;
     let showNowPlayingRequestedMock$: Observable<void>;
@@ -87,6 +93,9 @@ describe('AppComponent', () => {
             folderServiceMock.object,
             networkShareGuardMock.object,
             devBuildServiceMock.object,
+            fileAccessMock.object,
+            settings,
+            playbackServiceMock.object,
         );
     }
 
@@ -105,6 +114,7 @@ describe('AppComponent', () => {
         listeningTrackerServiceMock = Mock.ofType<ListeningTrackerService>();
         addToPlaylistMenuMock = Mock.ofType<AddToPlaylistMenu>();
         desktopMock = Mock.ofType<DesktopBase>();
+        fileAccessMock = Mock.ofType<FileAccessBase>();
         loggerMock = Mock.ofType<Logger>();
         matDrawerMock = Mock.ofType<MatDrawer>();
         integrationTestRunnerMock = Mock.ofType<IntegrationTestRunner>();
@@ -115,7 +125,12 @@ describe('AppComponent', () => {
         folderServiceMock = Mock.ofType<FolderServiceBase>();
         networkShareGuardMock = Mock.ofType<NetworkShareGuardService>();
         devBuildServiceMock = Mock.ofType<DevBuildService>();
+        networkShareGuardMock.setup((x) => x.relocateMovedSharesAsync()).returns(() => Promise.resolve([]));
         networkShareGuardMock.setup((x) => x.reconnectMissingSharesAsync()).returns(() => Promise.resolve());
+        playbackServiceMock = Mock.ofType<PlaybackService>();
+        playbackServiceMock.setup((x) => x.isPlaying).returns(() => false);
+        playbackServiceMock.setup((x) => x.skipBySecondsAsync(It.isAny())).returns(() => Promise.resolve());
+        settings = new SettingsMock();
 
         ratingBackupServiceMock.setup((x) => x.createInitialBackupFromTracksAsync(It.isAny())).returns(async () => {});
         ratingBackupServiceMock.setup((x) => x.tryAutoRestoreOnStartupAsync(It.isAny())).returns(async () => 0);
@@ -342,6 +357,66 @@ describe('AppComponent', () => {
     });
 
     describe('handleKeyboardEvent', () => {
+        it('refreshes the collection on F5 by default', () => {
+            indexingServiceMock.setup((x) => x.indexCollectionFastAsync()).returns(async () => {});
+            const event = new KeyboardEvent('keydown', { code: 'F5', key: 'F5', cancelable: true });
+            createComponent().handleKeyboardEvent(event);
+            expect(event.defaultPrevented).toBe(true);
+            indexingServiceMock.verify((x) => x.indexCollectionFastAsync(), Times.once());
+        });
+
+        it('refreshes for the configured shortcut and ignores repeats and the old shortcut', async () => {
+            settings.refreshCollectionShortcut = 'Ctrl+KeyR';
+            indexingServiceMock.setup((x) => x.indexCollectionFastAsync()).returns(async () => {});
+            const app = createComponent();
+            const configured = new KeyboardEvent('keydown', { code: 'KeyR', key: 'r', ctrlKey: true, cancelable: true });
+
+            app.handleKeyboardEvent(new KeyboardEvent('keydown', { code: 'F5', key: 'F5' }));
+            app.handleKeyboardEvent(new KeyboardEvent('keydown', { code: 'KeyR', key: 'r', ctrlKey: true, repeat: true }));
+            app.handleKeyboardEvent(configured);
+
+            expect(configured.defaultPrevented).toBe(true);
+            indexingServiceMock.verify((x) => x.indexCollectionFastAsync(), Times.once());
+        });
+
+        it.each([
+            { key: 'ArrowLeft', seconds: -10 },
+            { key: 'ArrowRight', seconds: 10 },
+        ])('uses the $key shortcut to seek by $seconds seconds', ({ key, seconds }) => {
+            playbackServiceMock.reset();
+            playbackServiceMock.setup((x) => x.isPlaying).returns(() => true);
+            playbackServiceMock.setup((x) => x.skipBySecondsAsync(seconds)).returns(() => Promise.resolve());
+
+            const event = new KeyboardEvent('keydown', { code: key, key, cancelable: true });
+            expect(playbackServiceMock.object.isPlaying).toBe(true);
+            expect(settings[key === 'ArrowLeft' ? 'skipBackwardShortcut' : 'skipForwardShortcut']).toBe(key);
+            createComponent().handleKeyboardEvent(event);
+
+            expect(event.defaultPrevented).toBe(true);
+            playbackServiceMock.verify((x) => x.skipBySecondsAsync(seconds), Times.once());
+        });
+
+        it('does not capture arrow keys when there is no current track', () => {
+            const event = new KeyboardEvent('keydown', { code: 'ArrowRight', key: 'ArrowRight', cancelable: true });
+            createComponent().handleKeyboardEvent(event);
+
+            expect(event.defaultPrevented).toBe(false);
+            playbackServiceMock.verify((x) => x.skipBySecondsAsync(It.isAny()), Times.never());
+        });
+
+        it('does not capture arrow keys in editable fields', () => {
+            playbackServiceMock.reset();
+            playbackServiceMock.setup((x) => x.isPlaying).returns(() => true);
+            const input = document.createElement('input');
+            const event = new KeyboardEvent('keydown', { code: 'ArrowRight', key: 'ArrowRight', bubbles: true, cancelable: true });
+            const app = createComponent();
+            input.addEventListener('keydown', (keyboardEvent) => app.handleKeyboardEvent(keyboardEvent));
+            input.dispatchEvent(event);
+
+            expect(event.defaultPrevented).toBe(false);
+            playbackServiceMock.verify((x) => x.skipBySecondsAsync(It.isAny()), Times.never());
+        });
+
         it('should prevent the default action when space is pressed outside of an input element', () => {
             // Arrange
             const keyboardEventMock: IMock<KeyboardEvent> = Mock.ofType<KeyboardEvent>();

@@ -1,5 +1,8 @@
 # Working on this fork (ApoloxDragon/dopamine)
 
+**Read `docs/SESSION-NOTES.md` first** (current state, known traps, commands and their times) and update it when you learn
+something that cost time to find out.
+
 Work on a `claude/...` branch with pull requests to `apolox-dev` (the development branch). `apolox-master` only gets
 `apolox-dev` merged in for a release; releases are built from `apolox-master`. Builds from anything but the release
 workflow are dev builds (developer options, extra logging, a warning at startup); see `docs/dev-builds.md`. Write overviews in `docs/cue-support/LOG.md` (use `scripts/dev/devlog.sh`) and anything uncertain or risky in `docs/cue-support/DRAFTS.md`. Explain drafts and risky edits before doing them. Don't delete code just to delete it.
@@ -37,6 +40,7 @@ A UserPromptSubmit hook (`scripts/dev/effort-check.js`) flags these. If it fires
 **Limits that hold at every effort level:**
 - After 2 failed attempts at the same fix, stop and report what you found instead of trying a third approach.
 - Run single specs while working (`scripts/dev/check.sh <pattern>`) and the full suite once at the end. Use `scripts/dev/try-fix.sh` for dependency changes.
+- After UI or dependency changes run `scripts/dev/app-smoke.js` (the real app on a small library); tests alone missed broken playback once.
 - Use the tools in `scripts/dev` (listed in `docs/dependency-upgrade-plan.md`) instead of doing the same steps by hand. If a repeated task has no tool yet, write one.
 - Don't read large files whole: search them, or read the part you need. Keep command output short (`tail`, `grep`, quiet flags).
 - Keep replies short. Only send files for major releases, or when asked.

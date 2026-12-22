@@ -18,7 +18,6 @@ fi
 
 echo "== better-sqlite3 for Electron"
 npm run rebuild-sqlite >/dev/null
-node patches/patch-discord-rpc.js >/dev/null
 
 echo "== Angular production build"
 npm run build:prod >/dev/null

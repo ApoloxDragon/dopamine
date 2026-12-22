@@ -18,6 +18,7 @@ import { PlaybackService } from '../../../../services/playback/playback.service'
     templateUrl: './behavior-settings.component.html',
     styleUrls: ['./behavior-settings.component.scss'],
     encapsulation: ViewEncapsulation.None,
+    standalone: false
 })
 export class BehaviorSettingsComponent implements OnInit {
     public readonly minimumFadeMs: number = PlaybackService.minimumFadeMs;
@@ -124,8 +125,8 @@ export class BehaviorSettingsComponent implements OnInit {
     }
 
     public async removeSplitSeparatorAsync(separator: string): Promise<void> {
-        let dialogTitle: string = await this.translatorService.getAsync('remove-symbol');
-        let dialogText: string = await this.translatorService.getAsync('confirm-remove-symbol', { symbol: separator });
+        const dialogTitle: string = await this.translatorService.getAsync('remove-symbol');
+        const dialogText: string = await this.translatorService.getAsync('confirm-remove-symbol', { symbol: separator });
         const userHasConfirmed: boolean = await this.dialogService.showConfirmationDialogAsync(dialogTitle, dialogText);
 
         if (userHasConfirmed) {
@@ -167,8 +168,8 @@ export class BehaviorSettingsComponent implements OnInit {
     }
 
     public async removeSplitExceptionAsync(exception: string): Promise<void> {
-        let dialogTitle: string = await this.translatorService.getAsync('remove-artist');
-        let dialogText: string = await this.translatorService.getAsync('confirm-remove-artist', { artist: exception });
+        const dialogTitle: string = await this.translatorService.getAsync('remove-artist');
+        const dialogText: string = await this.translatorService.getAsync('confirm-remove-artist', { artist: exception });
         const userHasConfirmed: boolean = await this.dialogService.showConfirmationDialogAsync(dialogTitle, dialogText);
 
         if (userHasConfirmed) {

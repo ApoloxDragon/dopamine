@@ -11,6 +11,9 @@ import { DialogServiceBase } from '../dialog/dialog.service.base';
 import { TranslatorServiceBase } from '../translator/translator.service.base';
 import { Folder } from '../../data/entities/folder';
 
+/** 'no answer': the share is open but did not answer in time (its server may be asleep), so nothing is known. */
+export type PathState = 'there' | 'missing' | 'no answer';
+
 /** What happened when trying to reach a song on a network share. */
 export interface ShareReachResult {
     reachable: boolean;
@@ -27,18 +30,24 @@ export interface ShareReachResult {
  */
 @Injectable({ providedIn: 'root' })
 export class NetworkShareGuardService {
+    public static readonly checkTimeoutMs: number = 3000;
     public static readonly mountTimeoutMs: number = 20000;
     /** One connection attempt (or question) per share in this time. */
     public static readonly retryAfterMs: number = 60000;
 
     public drives: NetworkDrives;
-    public exists: (path: string) => boolean = (path) => {
-        try {
-            return fs.existsSync(path);
-        } catch (e: unknown) {
-            return false;
-        }
-    };
+    /**
+     * Whether a file or folder is there. Asked in the background with a time limit: a share whose server sleeps can keep
+     * such a question waiting for a long time, and the window must not freeze meanwhile.
+     */
+    public checkAsync: (path: string) => Promise<PathState> = (path) =>
+        NetworkShareGuardService.withTimeLimitAsync(
+            fs.promises.access(path).then(
+                (): PathState => 'there',
+                (): PathState => 'missing',
+            ),
+            NetworkShareGuardService.checkTimeoutMs,
+        );
     /** Runs `gio` with the given arguments; resolves with an error text, or undefined when it worked. */
     public runGio: (args: string[]) => Promise<string | undefined> = (args) => NetworkShareGuardService.run('gio', args);
     public platform: string = process.platform;
@@ -60,40 +69,47 @@ export class NetworkShareGuardService {
 
     /**
      * At startup: music folders on a share that is now under another name are moved to it. Folders on a share that is not
-     * there are logged with what is there instead. Returns the moves. Never throws.
+     * there are logged with what is there instead. Each share is asked once, all at the same time, so this takes
+     * `checkTimeoutMs` at most for a share that does not answer. Returns the moves. Never throws.
      */
-    public relocateMovedShares(): ShareMove[] {
-        const moves: ShareMove[] = [];
+    public async relocateMovedSharesAsync(): Promise<ShareMove[]> {
+        const found: (ShareMove | undefined)[] = await Promise.all(
+            this.firstFolderPerShare().map(async (path) => {
+                try {
+                    const state: PathState = await this.checkAsync(path);
 
-        for (const folder of this.folders()) {
-            try {
-                if (this.exists(folder.path) || moves.some((x) => folder.path.startsWith(`${x.from}/`) || folder.path === x.from)) {
-                    continue;
-                }
+                    if (state === 'there') {
+                        return undefined;
+                    }
 
-                const move: ShareMove | undefined = this.drives.findMovedShare(folder.path);
+                    const move: ShareMove | undefined = state === 'missing' ? await this.findMovedAsync(path) : undefined;
 
-                if (move === undefined) {
-                    if (NetworkDrives.sharePathOf(folder.path) !== undefined) {
+                    if (move === undefined) {
                         this.logger.warn(
-                            `Music folder '${folder.path}' cannot be reached: ${this.drives.describeMissing(folder.path)}`,
+                            state === 'no answer'
+                                ? `Music folder '${path}' did not answer in time (is the server asleep?): left as it is`
+                                : `Music folder '${path}' cannot be reached: ${this.drives.describeMissing(path)}`,
                             'NetworkShareGuardService',
-                            'relocateMovedShares',
+                            'relocateMovedSharesAsync',
                         );
                     }
 
-                    continue;
+                    return move;
+                } catch (e: unknown) {
+                    this.logger.error(e, `Could not check music folder '${path}'`, 'NetworkShareGuardService', 'relocateMovedSharesAsync');
+                    return undefined;
                 }
+            }),
+        );
 
-                if (this.relocate(move)) {
-                    moves.push(move);
-                }
+        return found.filter((x): x is ShareMove => {
+            try {
+                return x !== undefined && this.relocate(x);
             } catch (e: unknown) {
-                this.logger.error(e, `Could not check music folder '${folder.path}'`, 'NetworkShareGuardService', 'relocateMovedShares');
+                this.logger.error(e, 'Could not move a share', 'NetworkShareGuardService', 'relocateMovedSharesAsync');
+                return false;
             }
-        }
-
-        return moves;
+        });
     }
 
     /** At startup, when "Reconnect network drives" is on: connects the shares of music folders that are not there. */
@@ -102,14 +118,11 @@ export class NetworkShareGuardService {
             return;
         }
 
-        const roots: Set<string> = new Set<string>();
+        for (const path of this.firstFolderPerShare()) {
+            const share: SharePath | undefined = NetworkDrives.sharePathOf(path);
 
-        for (const folder of this.folders()) {
-            const share: SharePath | undefined = NetworkDrives.sharePathOf(folder.path);
-
-            if (share !== undefined && !roots.has(share.root) && !this.exists(folder.path)) {
-                roots.add(share.root);
-                await this.connectAsync(share, folder.path);
+            if (share !== undefined && (await this.checkAsync(path)) === 'missing') {
+                await this.connectAsync(share, path);
             }
         }
     }
@@ -126,7 +139,7 @@ export class NetworkShareGuardService {
                 return { reachable: false };
             }
 
-            const moved: ShareMove | undefined = this.drives.findMovedShare(songPath);
+            const moved: ShareMove | undefined = await this.findMovedAsync(songPath);
             this.logger.debug(
                 `'${songPath}' is missing; share ${share.host}/${share.share}; moved: ${moved !== undefined ? moved.to : 'no'}; ${this.drives.describeMissing(songPath)}`,
                 'NetworkShareGuardService',
@@ -177,12 +190,12 @@ export class NetworkShareGuardService {
         // Without a user name: as a guest, like the first time. With one: GNOME uses the password it saved (if any).
         const error: string | undefined = await this.runGio(share.user === undefined ? ['mount', '--anonymous', url] : ['mount', url]);
 
-        if (this.exists(path)) {
+        if ((await this.checkAsync(path)) === 'there') {
             this.logger.info(`Connected ${url}`, 'NetworkShareGuardService', 'connectAsync');
             return { reachable: true };
         }
 
-        const moved: ShareMove | undefined = this.drives.findMovedShare(path);
+        const moved: ShareMove | undefined = await this.findMovedAsync(path);
 
         if (moved !== undefined) {
             this.relocate(moved);
@@ -225,6 +238,35 @@ export class NetworkShareGuardService {
 
     private key(share: SharePath): string {
         return `${share.host.toLowerCase()}/${share.share.toLowerCase()}`;
+    }
+
+    private findMovedAsync(path: string): Promise<ShareMove | undefined> {
+        return this.drives.findMovedShareAsync(path, async (x) => (await this.checkAsync(x)) === 'there');
+    }
+
+    /** One music folder of every network share (they are there, or not, together). Local folders are left out. */
+    private firstFolderPerShare(): string[] {
+        const paths: Map<string, string> = new Map<string, string>();
+
+        for (const folder of this.folders()) {
+            const root: string | undefined = NetworkDrives.sharePathOf(folder.path)?.root;
+
+            if (root !== undefined && !paths.has(root)) {
+                paths.set(root, folder.path);
+            }
+        }
+
+        return [...paths.values()];
+    }
+
+    private static withTimeLimitAsync(check: Promise<PathState>, milliseconds: number): Promise<PathState> {
+        return new Promise<PathState>((resolve) => {
+            const timer = setTimeout(() => resolve('no answer'), milliseconds);
+            void check.then((state) => {
+                clearTimeout(timer);
+                resolve(state);
+            });
+        });
     }
 
     private folders(): Folder[] {

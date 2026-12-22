@@ -26,6 +26,7 @@ class TrackUpdater {
             const loggedPercentages = new Set();
 
             for (let i = 0; i < tracks.length; i++) {
+                const track = tracks[i];
                 try {
                     if (isUnreachable(tracks[i])) {
                         continue;
@@ -33,10 +34,12 @@ class TrackUpdater {
 
                     if (
                         forceUpdateExistingTracks ||
-                        this.trackVerifier.doesTrackNeedIndexing(tracks[i]) ||
-                        this.trackVerifier.isTrackOutOfDate(tracks[i])
+                        // Failed before (and hidden since): the file may be fine now, for example a server that was asleep.
+                        track.indexingSuccess === 0 ||
+                        this.trackVerifier.doesTrackNeedIndexing(track) ||
+                        this.trackVerifier.isTrackOutOfDate(track)
                     ) {
-                        const filledTrack = await this.trackFiller.addFileMetadataToTrack(tracks[i], false);
+                        const filledTrack = await this.trackFiller.addFileMetadataToTrack(track, false);
                         this.trackRepository.updateTrack(filledTrack);
                         numberOfUpdatedTracks++;
 
@@ -58,7 +61,7 @@ class TrackUpdater {
                 } catch (e) {
                     this.logger.error(
                         e,
-                        `A problem occurred while updating track with path='${tracks[i].path}'`,
+                        `A problem occurred while updating track with path='${track.path}'`,
                         'TrackUpdater',
                         'updateTracksThatAreOutOfDateAsync',
                     );
@@ -79,19 +82,25 @@ class TrackUpdater {
         }
     }
 
-    reindexReplayGainForExistingTracks() {
+    async reindexReplayGainForExistingTracks() {
         const timer = new Timer();
         timer.start();
 
         try {
             const tracks = this.trackRepository.getAllTracks() ?? [];
+            const isUnreachable = this.folderReachability?.check(tracks) ?? (() => false);
             let numberOfUpdatedTracks = 0;
 
             const loggedPercentages = new Set();
 
             for (let i = 0; i < tracks.length; i++) {
+                const track = tracks[i];
                 try {
-                    const filledTrack = this.trackFiller.addReplayGainMetadataToTrack(tracks[i]);
+                    if (isUnreachable(track)) {
+                        continue;
+                    }
+
+                    const filledTrack = await this.trackFiller.addReplayGainMetadataToTrack(track);
                     this.trackRepository.updateTrack(filledTrack);
                     numberOfUpdatedTracks++;
 
@@ -111,7 +120,7 @@ class TrackUpdater {
                 } catch (e) {
                     this.logger.error(
                         e,
-                        `A problem occurred while reindexing ReplayGain for track with path='${tracks[i].path}'`,
+                        `A problem occurred while reindexing ReplayGain for track with path='${track.path}'`,
                         'TrackUpdater',
                         'reindexReplayGainForExistingTracks',
                     );

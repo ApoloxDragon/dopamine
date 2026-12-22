@@ -113,27 +113,27 @@ describe('NetworkDrives: a share that moved', () => {
     const withUser = `${gvfs}/smb-share:server=192.168.10.183,share=storage,user=apolox`;
     const song = `${guest}/music/Band/01 Song.flac`;
 
-    it('the regular customer: opened in Files with a user name, found under its new name', () => {
+    it('the regular customer: opened in Files with a user name, found under its new name', async () => {
         const drives = new NetworkDrives(
             fileSystem({ [gvfs]: [withUser.slice(gvfs.length + 1)] }, '', [`${withUser}/music/Band/01 Song.flac`]),
             1000,
             'linux',
         );
 
-        expect(drives.findMovedShare(song)).toEqual({ from: guest, to: withUser });
+        expect(await drives.findMovedShareAsync(song)).toEqual({ from: guest, to: withUser });
     });
 
-    it('should find it the other way round, and with other capitals', () => {
+    it('should find it the other way round, and with other capitals', async () => {
         const upper = `${gvfs}/smb-share:server=192.168.10.183,share=Storage`;
         const drives = new NetworkDrives(fileSystem({ [gvfs]: [upper.slice(gvfs.length + 1)] }, '', [`${upper}/music`]), 1000, 'linux');
 
-        expect(drives.findMovedShare(`${withUser}/music`)).toEqual({ from: withUser, to: upper });
+        expect(await drives.findMovedShareAsync(`${withUser}/music`)).toEqual({ from: withUser, to: upper });
     });
 
-    it('should find it mounted by the system or in KDE', () => {
+    it('should find it mounted by the system or in KDE', async () => {
         const mounts = '//192.168.10.183/storage /mnt/storage cifs rw 0 0';
         const system = new NetworkDrives(fileSystem({}, mounts, ['/mnt/storage/music']), 1000, 'linux');
-        expect(system.findMovedShare(`${guest}/music`)).toEqual({ from: guest, to: '/mnt/storage' });
+        expect(await system.findMovedShareAsync(`${guest}/music`)).toEqual({ from: guest, to: '/mnt/storage' });
 
         const runtime = '/run/user/1000';
         const kde = new NetworkDrives(
@@ -149,7 +149,7 @@ describe('NetworkDrives: a share that moved', () => {
             1000,
             'linux',
         );
-        expect(kde.findMovedShare(`${guest}/music`)).toEqual({
+        expect(await kde.findMovedShareAsync(`${guest}/music`)).toEqual({
             from: guest,
             to: `${runtime}/kio-fuse-AbCd/smb/apolox@192.168.10.183/storage`,
         });
@@ -188,15 +188,15 @@ describe('NetworkDrives: a share that moved', () => {
 
     // Trying to break it.
 
-    it('should not move anything when the path is there, or the share is nowhere else', () => {
+    it('should not move anything when the path is there, or the share is nowhere else', async () => {
         const there = new NetworkDrives(fileSystem({ [gvfs]: [guest.slice(gvfs.length + 1)] }, '', [song]), 1000, 'linux');
-        expect(there.findMovedShare(song)).toBeUndefined();
+        expect(await there.findMovedShareAsync(song)).toBeUndefined();
 
         const nowhere = new NetworkDrives(fileSystem({ [gvfs]: [] }), 1000, 'linux');
-        expect(nowhere.findMovedShare(song)).toBeUndefined();
+        expect(await nowhere.findMovedShareAsync(song)).toBeUndefined();
     });
 
-    it('should not take another share of the same server, or the same share name on another server', () => {
+    it('should not take another share of the same server, or the same share name on another server', async () => {
         const other = new NetworkDrives(
             fileSystem({ [gvfs]: ['smb-share:server=192.168.10.183,share=backup', 'smb-share:server=192.168.10.99,share=storage'] }, '', [
                 `${gvfs}/smb-share:server=192.168.10.183,share=backup/music`,
@@ -206,13 +206,13 @@ describe('NetworkDrives: a share that moved', () => {
             'linux',
         );
 
-        expect(other.findMovedShare(`${guest}/music`)).toBeUndefined();
+        expect(await other.findMovedShareAsync(`${guest}/music`)).toBeUndefined();
     });
 
-    it('should not take the share when the folder is not on it there', () => {
+    it('should not take the share when the folder is not on it there', async () => {
         const drives = new NetworkDrives(fileSystem({ [gvfs]: [withUser.slice(gvfs.length + 1)] }), 1000, 'linux');
 
-        expect(drives.findMovedShare(`${guest}/music`)).toBeUndefined();
+        expect(await drives.findMovedShareAsync(`${guest}/music`)).toBeUndefined();
     });
 
     it.each([
@@ -222,9 +222,9 @@ describe('NetworkDrives: a share that moved', () => {
         ['a share without a server', `${gvfs}/smb-share:share=storage/a`],
         ['a share with an empty name', `${gvfs}/smb-share:server=nas,share=/a`],
         ['a sneaky path', `/home/x${gvfs}/smb-share:server=nas,share=s/a`],
-    ])('should not see a share in %s', (_, path) => {
+    ])('should not see a share in %s', async (_, path) => {
         expect(NetworkDrives.sharePathOf(path)).toBeUndefined();
-        expect(new NetworkDrives(fileSystem({}), 1000, 'linux').findMovedShare(path)).toBeUndefined();
+        expect(await new NetworkDrives(fileSystem({}), 1000, 'linux').findMovedShareAsync(path)).toBeUndefined();
     });
 
     it('should do nothing on Windows and macOS, or without a user id', () => {

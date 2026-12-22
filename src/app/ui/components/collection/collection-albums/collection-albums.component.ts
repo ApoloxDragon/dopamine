@@ -1,5 +1,4 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
-import { IOutputData } from 'angular-split';
 import { Subscription } from 'rxjs';
 import { Constants } from '../../../../common/application/constants';
 import { Logger } from '../../../../common/logger';
@@ -18,12 +17,14 @@ import { SettingsBase } from '../../../../common/settings/settings.base';
 import { SchedulerBase } from '../../../../common/scheduling/scheduler.base';
 import { TrackOrder } from '../track-order';
 import { PlaybackService } from '../../../../services/playback/playback.service';
+import { SplitGutterInteractionEvent } from 'angular-split';
 
 @Component({
     selector: 'app-collection-albums',
     host: { style: 'display: block; width: 100%;' },
     templateUrl: './collection-albums.component.html',
     styleUrls: ['./collection-albums.component.scss'],
+    standalone: false
 })
 export class CollectionAlbumsComponent implements OnInit, OnDestroy {
     private _selectedAlbumOrder: AlbumOrder;
@@ -103,7 +104,7 @@ export class CollectionAlbumsComponent implements OnInit, OnDestroy {
         await this.fillListsAsync();
     }
 
-    public splitDragEnd(event: IOutputData): void {
+    public splitDragEnd(event: SplitGutterInteractionEvent): void {
         this.settings.albumsRightPaneWidthPercent = <number>event.sizes[1];
     }
 

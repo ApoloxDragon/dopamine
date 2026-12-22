@@ -5,7 +5,6 @@
 // Usage: node scripts/dev/index-sandbox.js <music-folder> [db-file] [--quiet] [--song-cache] [--full]
 //   --song-cache: use <music-folder>/Dopamine/cache.json.gz like the app. --full: read every song again (Full refresh).
 //   Pass a db-file to keep the database between runs (to test re-indexing, changed sheets, removed files...).
-// Needs better-sqlite3 built for Node: npm rebuild better-sqlite3
 const path = require('path');
 const { createSandboxDatabase } = require('./db-sandbox');
 
@@ -18,6 +17,7 @@ const { FolderRepository } = req('data/folder-repository');
 const { FolderTrackRepository } = req('data/folder-track-repository');
 const { RemovedTrackRepository } = req('data/removed-track-repository');
 const { TrackRepository } = req('data/track-repository');
+const { TrackImportWriter } = req('data/track-import-writer');
 const { DirectoryWalker } = req('indexing/directory-walker');
 const { IndexablePathFetcher } = req('indexing/indexable-path-fetcher');
 const { TrackFiller } = req('indexing/track-filler');
@@ -37,14 +37,21 @@ const { SongCache, CachingFileMetadataFactory } = req('indexing/song-cache');
 
 async function indexFolder(musicFolder, dbFile = ':memory:', quiet = false, options = {}) {
     const db = createSandboxDatabase(dbFile);
-    const databaseFactory = { create: () => db };
-    const log = (level) => (...args) => {
-        if (level !== 'info' || !quiet) {
-            const message = args.find((a) => typeof a === 'string');
-            const error = args.find((a) => a instanceof Error);
-            console.log(`[${level}] ${message}${error ? ` (${error.message})` : ''}`);
-        }
-    };
+    // In the app every create() is its own connection; here one is shared, so a step closing it must not end the others.
+    const shared = Object.create(db, { close: { value: () => {} } });
+    for (const name of ['prepare', 'transaction', 'exec', 'pragma', 'function']) {
+        shared[name] = db[name].bind(db);
+    }
+    const databaseFactory = { create: () => shared };
+    const log =
+        (level) =>
+        (...args) => {
+            if (level !== 'info' || !quiet) {
+                const message = args.find((a) => typeof a === 'string');
+                const error = args.find((a) => a instanceof Error);
+                console.log(`[${level}] ${message}${error ? ` (${error.message})` : ''}`);
+            }
+        };
     const logger = { info: log('info'), warn: log('warn'), error: log('error') };
     const workerProxy = { postMessage: () => {}, skipRemovedFilesDuringRefresh: () => false };
 
@@ -69,7 +76,16 @@ async function indexFolder(musicFolder, dbFile = ':memory:', quiet = false, opti
         cueSheetReader,
     );
     const indexer = new TrackIndexer(
-        new TrackAdder(new RemovedTrackRepository(databaseFactory), folderTrackRepository, trackRepository, fetcher, filler, workerProxy, logger),
+        new TrackAdder(
+            new RemovedTrackRepository(databaseFactory),
+            trackRepository,
+            fetcher,
+            filler,
+            workerProxy,
+            logger,
+            new TrackImportWriter(databaseFactory, trackRepository),
+            folderTrackRepository,
+        ),
         new TrackUpdater(trackRepository, new TrackVerifier(fileAccess), filler, workerProxy, logger),
         new TrackRemover(folderTrackRepository, trackRepository, fileAccess, workerProxy, logger, cueSheetReader),
         workerProxy,

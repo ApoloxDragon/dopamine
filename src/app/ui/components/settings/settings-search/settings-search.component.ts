@@ -1,3 +1,5 @@
+import { SettingsBase } from '../../../../common/settings/settings.base';
+import { KeyboardShortcut } from '../../../../common/keyboard-shortcut';
 import { Component, ElementRef, EventEmitter, HostListener, Output, ViewChild, ViewEncapsulation } from '@angular/core';
 import { TranslatorServiceBase } from '../../../../services/translator/translator.service.base';
 import { SettingsSearch, SettingsSearchResult } from './settings-search';
@@ -5,8 +7,10 @@ import { SettingsSearch, SettingsSearchResult } from './settings-search';
 @Component({
     selector: 'app-settings-search',
     templateUrl: './settings-search.component.html',
-    styleUrls: ['./settings-search.component.scss'],
+    // The search box look is shared: Angular removes a component's styles when it closes, so it is loaded here too.
+    styleUrls: ['../../search-box/search-box.component.scss', './settings-search.component.scss'],
     encapsulation: ViewEncapsulation.None,
+    standalone: false,
 })
 export class SettingsSearchComponent {
     private readonly search: SettingsSearch;
@@ -22,6 +26,7 @@ export class SettingsSearchComponent {
     public constructor(
         private translatorService: TranslatorServiceBase,
         private elementRef: ElementRef<HTMLElement>,
+        private settings?: SettingsBase,
     ) {
         this.search = new SettingsSearch((key) => this.translatorService.get(key), process.platform);
     }
@@ -75,6 +80,24 @@ export class SettingsSearchComponent {
 
     public open(): void {
         this.isOpen = this._query.trim().length > 0;
+    }
+
+    /** The search shortcut (Ctrl/Cmd+F unless changed) goes to this box while Settings is open. */
+    @HostListener('document:keydown', ['$event'])
+    public onDocumentKeyDown(event: KeyboardEvent): void {
+        const input: HTMLInputElement | undefined = this.input?.nativeElement;
+
+        // Not while a new shortcut is being typed on the shortcuts page (that field handles the keys itself).
+        if (
+            !event.defaultPrevented &&
+            input !== undefined &&
+            this.settings !== undefined &&
+            KeyboardShortcut.matches(event, this.settings.searchShortcut)
+        ) {
+            event.preventDefault();
+            input.focus();
+            input.select();
+        }
     }
 
     @HostListener('document:mousedown', ['$event'])

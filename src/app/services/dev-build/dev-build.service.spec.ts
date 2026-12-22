@@ -135,9 +135,13 @@ describe('Development-only features', () => {
             expect(check(channel)).toBe(code);
         });
 
-        it('should say the repository itself is a dev build (only the release workflow switches it)', () => {
+        it('should judge the repository itself by its package.json (the release workflow runs these tests as a release build)', () => {
+            const { apoloxChannel } = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../../package.json'), 'utf8')) as {
+                apoloxChannel?: string;
+            };
             const result = spawnSync(process.execPath, [script], { encoding: 'utf8' });
-            expect(result.status).toBe(1);
+
+            expect(result.status).toBe(apoloxChannel === 'release' ? 0 : 1);
         });
     });
 });
