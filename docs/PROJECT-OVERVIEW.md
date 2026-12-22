@@ -1,5 +1,7 @@
 # ApoloxDragon's fork of Dopamine: overview
 
+New here? `SESSION-NOTES.md` first (state, traps, commands).
+
 Everything in one place: what the fork has, what was checked and found, where official Dopamine (upstream) is, and what
 comes next. Written 2026-11-27 from the change log, `cue-support/LOG.md`, `cue-support/DRAFTS.md`, the plans in `docs/`,
 the pull requests and all branches. The detailed files stay the source; this is the map.
@@ -133,14 +135,7 @@ For the next release: `scripts/dev/upstream-diff.sh`, then `upstream-sync-plan.m
 
 - `master`: mirror of upstream. `apolox-dev`: development, every PR lands here. `apolox-master`: released versions
   (gets `apolox-dev` merged in for a release). Dev builds vs release builds and their safeguards: `dev-builds.md`.
-- All work from these sessions is in one branch, `claude/beautiful-faraday-hdjqhv` (see the commit that collapsed the
-  others). PRs 1–19 are merged; 20 (upstream sync) and 21 (review fixes) are open.
-- Old branches to delete by hand on GitHub (the sessions cannot delete branches): the merged `claude/beautiful-faraday-hdjqhv-*`
-  branches and `claude/release-*`. Keep `claude/experimental`.
-- Release branches (`claude/release-3.2.1`, `claude/release-3.3.1-apolox`, `claude/release-3.3.2-apolox`) were used for
-  release builds, not PRs. `claude/experimental` was never used in a PR.
-- Older non-Claude branches (`armBuild`, `audioDeviceSelection`, `discord`, `fix1241`, `fix1262`, `1101_…`, `1215_…`,
-  `1279_…`, `supportWebPCovers`) come from upstream's history and are left alone.
+- Old branches: the list, why each can go and how to restore one are in `SESSION-NOTES.md`.
 
 ## 8. Review of 3.3.4 (2026-11-28): fixed and still to do
 

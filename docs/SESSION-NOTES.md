@@ -1,0 +1,101 @@
+# Session notes: start here
+
+What a new session needs to know without finding it out again. Facts that took time to learn, not a log (that is
+`cue-support/LOG.md`). Keep it short; correct it when something changes. Last update: 2026-12-22.
+
+## Where things are
+
+- Version on the way: **3.4.0-apolox**, pull request 25 into `apolox-dev` (official Dopamine 3.0.13 merged, to-do list done).
+  3.3.4 was never released; its change log section stays.
+- Next: owner tests the deb → merge PR 25 → PR `apolox-dev` → `apolox-master` → `release.yml` on `apolox-master` with
+  `publish=true`. **Nothing is released without the owner saying so.**
+- Plans: `feature-ideas.md` (3.4.x, 3.5), D21 (sync between computers, "Continue on this PC" in its first version), D22 (tabs in
+  memory, not urgent). Overview of everything: `PROJECT-OVERVIEW.md`.
+
+## Open, needs the owner
+
+1. **GitHub Actions is switched off** for the repository (found 2026-12-22; last run 2026-12-14). Repository Settings → Actions →
+   General → "Allow all actions". Until then no checks run on pull requests and nothing can be released.
+2. **Windows and Mac builds of 3.4.0 were never built.** Once Actions is on: run "Nightly builds" on the pull request's branch
+   (every platform, only uploads test installers) before merging. Watch `tar` 8 (pinned for electron-builder).
+3. Not testable in a session: a real network share (gvfs), real Discord, sound, GNOME media controls.
+4. Old branches to delete (below); sessions are not allowed to.
+
+## What bug reports are usually about
+
+- The deb package on GNOME; many albums as one FLAC + .cue, some ALAC.
+- The same music on a Samba share opened in Files, so under `/run/user/<uid>/gvfs/smb-share:server=...,share=...` (with
+  `,user=...` when opened with a user name), on a server that sleeps.
+- Answers: short, plain words, really tested, with "break it" tests. The owner decides about releases.
+
+## Traps
+
+- **CUE songs share one file.** `track.path` is `album.flac|3`: never open, write next to, or read tags from it. Use
+  `CueTrackPath.getAudioPath(track)` / `track.audioPath`, and check `track.isCueTrack` before writing any file. Look for this in
+  every upstream merge: `git diff <old>..upstream/master | grep -E "track\.path|writeToFile"`.
+- **"Could not open the file" is not "the song is broken".** `IndexingSuccess = 0` hides a song. System errors (ENOENT, EIO,
+  EHOSTDOWN, ...) must leave the row alone (`TrackFiller`).
+- **Never ask a share something synchronously in the window** (`existsSync` can hang for a minute): `checkAsync`, 3 s limit.
+- **Angular removes the styles of closed components.** Classes borrowed from another component need that component's scss in
+  `styleUrls`.
+- **An album without a cover has `Constants.emptyImage`** (transparent, truthy) as its picture.
+- **typemoq** copies arguments given to `.returns()` callbacks: use a plain fake when the test must change them.
+- **`music-metadata` is ES-module only:** tests that really read files run with `npm run test:esm`, under plain jest they fail.
+- **Release builds run the tests with `apoloxChannel=release`:** a test must not assume a dev build. Check with
+  `npm pkg set apoloxChannel=release`, run the tests, set it back to `dev`.
+- **Windows runs the unit tests in CI:** paths in expectations with `path.join`, stored paths with `/`.
+- Upstream sends Discord times in seconds; Discord wants milliseconds (progress bar ended in 1970). Keep ours when merging.
+
+## Commands
+
+| What | Command | Time |
+| --- | --- | --- |
+| Everything before a pull request | `bash scripts/dev/try-fix.sh` | 3 min |
+| One test file | `npx jest <pattern>` | seconds |
+| Type check app / tests | `npx ngc -p tsconfig.app.json --noEmit` / `npx tsc -p tsconfig.spec.json --noEmit` | 6 s / 10 s |
+| The real app on a small library | `npm run build:prod && xvfb-run -a -s "-screen 0 1400x900x24" node scripts/dev/app-smoke.js` | 40 s + 40 s |
+| CUE albums through the real indexer | `bash scripts/dev/cue-scenarios.sh` | 10 s |
+| Equalizer, fades / gapless and CUE playback | `node scripts/dev/eq-harness/run.js` / `node scripts/dev/playback-harness/run.js` | 1 min |
+| Linux package | `bash scripts/dev/build-linux.sh deb` | 4 min |
+| New texts in 25 languages | `node scripts/dev/i18n-add.js <after-key> <keys.json>` | |
+| Log entry | `scripts/dev/devlog.sh Fixed "summary" "detail"` | |
+| Upstream news | `git fetch https://github.com/digimezzo/dopamine.git master:refs/remotes/upstream/master` then `scripts/dev/upstream-diff.sh upstream/master` | |
+
+GitHub: `gh api` (REST) works; `gh pr` and friends do not. Pushing to `claude/...` and `apolox-dev` works; deleting branches,
+pushing tags and changing Actions settings does not.
+
+## Branches to delete, and how to get one back
+
+Kept: `apolox-master` (releases), `apolox-dev` (development), `master` (copy of official Dopamine) and the open pull request's
+branch. All others were checked on 2026-12-22: nothing exists only there. To restore one: `git push origin <commit>:refs/heads/<name>`.
+
+| Branch | Last commit | Why it can go |
+| --- | --- | --- |
+| `1101_mediaControlIssue` | `a4843a34ad68` | same branch still on digimezzo/dopamine |
+| `1215_turkishAlphabet` | `bca38dc33179` | same branch still on digimezzo/dopamine |
+| `1279_MissingMetadata` | `1671bcb411cd` | same branch still on digimezzo/dopamine |
+| `armBuild` | `a46d04bce874` | same branch still on digimezzo/dopamine |
+| `audioDeviceSelection` | `40fb4f5400f4` | same branch still on digimezzo/dopamine |
+| `claude/beautiful-faraday-hdjqhv` | `c288aefb5986` | every commit is in the 3.4.0 branch |
+| `claude/beautiful-faraday-hdjqhv-3.2.2` | `28a36ebeb2d1` | every commit is in the 3.4.0 branch |
+| `claude/beautiful-faraday-hdjqhv-3.2.3` | `aa16a0cbbc4a` | every commit is in the 3.4.0 branch |
+| `claude/beautiful-faraday-hdjqhv-3.3.1` | `6d1b1fe326d8` | every commit is in the 3.4.0 branch |
+| `claude/beautiful-faraday-hdjqhv-3.3.2` | `29fd6f81ab83` | every commit is in the 3.4.0 branch |
+| `claude/beautiful-faraday-hdjqhv-3.3.4` | `d35199347dda` | its commits are in the 3.4.0 branch (two re-applied there) |
+| `claude/beautiful-faraday-hdjqhv-3.3.4-extras` | `c288aefb5986` | every commit is in the 3.4.0 branch |
+| `claude/beautiful-faraday-hdjqhv-3.3.4-fixes` | `70e20bc0c8aa` | every commit is in the 3.4.0 branch |
+| `claude/beautiful-faraday-hdjqhv-ci` | `26cb359c93eb` | every commit is in the 3.4.0 branch |
+| `claude/beautiful-faraday-hdjqhv-dev-workflow` | `d7d525ab8c26` | every commit is in the 3.4.0 branch |
+| `claude/beautiful-faraday-hdjqhv-lan-sync-plan` | `aea4c261e7e5` | every commit is in the 3.4.0 branch |
+| `claude/beautiful-faraday-hdjqhv-merge-all` | `f3d26bde0d49` | every commit is in the 3.4.0 branch |
+| `claude/beautiful-faraday-hdjqhv-network-drives` | `40fdd55989e8` | every commit is in the 3.4.0 branch |
+| `claude/beautiful-faraday-hdjqhv-settings-search` | `e942345001db` | every commit is in the 3.4.0 branch |
+| `claude/beautiful-faraday-hdjqhv-upstream-sync` | `09042e87c276` | every commit is in the 3.4.0 branch |
+| `claude/experimental` | `7b2a71d38edc` | every commit is in the 3.4.0 branch |
+| `claude/release-3.2.1` | `67da8db4e0bd` | its change is in `release.yml` since 3.3 |
+| `claude/release-3.3.1-apolox` | `a2c0e9db6054` | every commit is in the 3.4.0 branch |
+| `claude/release-3.3.2-apolox` | `29fd6f81ab83` | every commit is in the 3.4.0 branch |
+| `discord` | `6d20ceb7a892` | same branch still on digimezzo/dopamine |
+| `fix1241` | `b2d296491d53` | same branch still on digimezzo/dopamine |
+| `fix1262` | `94bfd6953967` | same branch still on digimezzo/dopamine |
+| `supportWebPCovers` | `d78d070a6f50` | its fix is in official Dopamine 3.0.12 |
