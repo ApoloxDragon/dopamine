@@ -455,3 +455,6 @@ None of this replaces trying it in the app with real albums: see "Testing in the
 
 - **2026-12-22** · `Changed` · Merged upstream 4cb094f5 (search box colours on now playing and highlight)
     - They moved search-box.component.scss to src/css/search-box.scss; the queue and the Settings search no longer load the old file. Work happens directly on apolox-dev from now on.
+
+- **2026-12-22** · `Added` · 3.4.0-apolox released
+    - Run 51021874628: the ARM Mac job found no machine at first, rerun published it. app-smoke.js can run a packaged app (DOPAMINE_APP); the published deb passes.
