@@ -335,10 +335,7 @@ describe('LyricsService', () => {
             onlineLyricsGetterMock.setup((x) => x.getLyricsAsync(trackMock)).returns(() => Promise.resolve(fullOnlineLyricsMock));
             const sut: LyricsServiceBase = createSut();
             await sut.getLyricsAsync(trackMock);
-            loggerMock.verify(
-                (x) => x.info(`Using cached lyrics for 'path'`, 'LyricsService', 'getLyricsAsync'),
-                Times.never(),
-            );
+            loggerMock.verify((x) => x.info(`Using cached lyrics for 'path'`, 'LyricsService', 'getLyricsAsync'), Times.never());
             onlineLyricsGetterMock.reset();
             onlineLyricsGetterMock.setup((x) => x.getLyricsAsync(It.isAny())).returns(() => Promise.resolve(emptyOnlineLyricsMock));
 
@@ -347,10 +344,7 @@ describe('LyricsService', () => {
 
             // Assert
             onlineLyricsGetterMock.verify((x) => x.getLyricsAsync(It.isAny()), Times.never());
-            loggerMock.verify(
-                (x) => x.info(`Using cached lyrics for 'path'`, 'LyricsService', 'getLyricsAsync'),
-                Times.once(),
-            );
+            loggerMock.verify((x) => x.info(`Using cached lyrics for 'path'`, 'LyricsService', 'getLyricsAsync'), Times.once());
             expect(lyrics.sourceType).toEqual(LyricsSourceType.online);
             expect(lyrics.plainText).toEqual('online text');
         });

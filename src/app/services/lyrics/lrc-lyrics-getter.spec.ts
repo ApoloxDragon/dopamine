@@ -95,11 +95,7 @@ describe('LrcLyricsGetter', () => {
             fileAccessMock.setup((x) => x.getPathWithoutExtension(track.path)).returns(() => '/path/to/audio/file');
             fileAccessMock.setup((x) => x.pathExists('/path/to/audio/file.lrc')).returns(() => true);
 
-            const lrcFileLines: string[] = [
-                '[00:10.00][01:00.00]Chorus',
-                '[00:20.00]Verse 2',
-                '[00:20.00]Verse 2 harmony',
-            ];
+            const lrcFileLines: string[] = ['[00:10.00][01:00.00]Chorus', '[00:20.00]Verse 2', '[00:20.00]Verse 2 harmony'];
 
             fileAccessMock.setup((x) => x.readLinesAsync('/path/to/audio/file.lrc')).returns(() => Promise.resolve(lrcFileLines));
             const instance: LrcLyricsGetter = createInstance();

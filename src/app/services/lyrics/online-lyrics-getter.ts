@@ -43,7 +43,12 @@ export class OnlineLyricsGetter implements ILyricsGetter {
 
         if (!StringUtils.isNullOrWhiteSpace(lyrics.text)) {
             if (lyrics.isSynced) {
-                this.trySaveLrcFile(track.path, lyrics.text);
+                // A CUE track shares its file with the whole album: an .lrc next to it would claim to be the album's lyrics.
+                // Its synced lyrics are kept in the lyrics cache instead.
+                if (!track.isCueTrack) {
+                    this.trySaveLrcFile(track.path, lyrics.text);
+                }
+
                 const parsedLyrics = this.lrcLyricsGetter.parseLrcLines(
                     track,
                     lyrics.text.replace(/^\uFEFF/, '').split(/\r?\n/),

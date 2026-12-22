@@ -53,13 +53,43 @@ describe('LyricsCache', () => {
         expect((await cache.getLyricsAsync(song)).plainText).toBe('lyrics');
     });
 
+    it('keeps synced lyrics synced the next time', async () => {
+        const song = track('Fleshgod Apocalypse', 'The Violation', 'Agony');
+        await cache.saveLyricsAsync(
+            song,
+            LyricsModel.timed(song, 'LRCLIB', LyricsSourceType.online, 'one\ntwo', ['one', 'two'], [1.5, 20]),
+        );
+
+        const cached = await cache.getLyricsAsync(song);
+
+        expect([cached.plainText, cached.textLines, cached.startTimeStamps]).toEqual(['one\ntwo', ['one', 'two'], [1.5, 20]]);
+    });
+
+    it.each([
+        ['fewer times than lines', { lines: ['a', 'b'], times: [1] }],
+        ['a time that is text', { lines: ['a'], times: ['1'] }],
+        ['a negative time', { lines: ['a'], times: [-1] }],
+        ['no arrays', { lines: 'a', times: 1 }],
+        ['a line that is not text', { lines: [null], times: [1] }],
+    ])('falls back to the plain text for a cache file with %s', async (_, broken) => {
+        const song = track('Artist', 'Title');
+        await saveLyrics(song, 'plain');
+        const folder = path.join(directory, 'Dopamine', 'Lyrics');
+        const file = path.join(folder, (await fs.readdir(folder))[0]);
+        await fs.writeJson(file, { sourceName: 'x', text: 'plain', ...broken });
+
+        const cached = await cache.getLyricsAsync(song);
+
+        expect([cached.plainText, cached.startTimeStamps]).toEqual(['plain', []]);
+    });
+
     it('keeps tracks with the same sanitized name separate', async () => {
         const first = track('Artist', 'A/B');
         const second = track('Artist', 'AB');
         await saveLyrics(first, 'first');
         await saveLyrics(second, 'second');
 
-        expect((await fs.readdir(path.join(directory, 'Dopamine', 'Lyrics')))).toHaveLength(2);
+        expect(await fs.readdir(path.join(directory, 'Dopamine', 'Lyrics'))).toHaveLength(2);
         expect((await cache.getLyricsAsync(first)).plainText).toBe('first');
         expect((await cache.getLyricsAsync(second)).plainText).toBe('second');
     });
@@ -76,7 +106,9 @@ describe('LyricsCache', () => {
 
     it('reads legacy hash-only entries when no readable entry exists', async () => {
         const song = track('Artist', 'Title', 'Album');
-        const key = createHash('sha256').update(JSON.stringify(['Artist', 'Title', 'Album'])).digest('hex');
+        const key = createHash('sha256')
+            .update(JSON.stringify(['Artist', 'Title', 'Album']))
+            .digest('hex');
         const lyricsDirectory = path.join(directory, 'Dopamine', 'Lyrics');
         await fs.ensureDir(lyricsDirectory);
         await fs.writeJson(path.join(lyricsDirectory, `${key}.json`), { sourceName: 'legacy', text: 'old lyrics' });

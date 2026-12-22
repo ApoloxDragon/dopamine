@@ -139,5 +139,56 @@ describe('LrcLibApi', () => {
             expect(lyrics.text).toEqual('');
             expect(lyrics.isSynced).toBe(false);
         });
+
+        // Wrong lyrics are worse than none: they are saved and come back every time.
+        const answer = (exact: LrcLibRecord | undefined, found: LrcLibRecord[]): LrcLibApi =>
+            new LrcLibApi({
+                get: (url: string) =>
+                    url.includes('/api/get?') ? (exact === undefined ? throwError({ status: 404 }) : of(exact)) : of(found),
+            } as unknown as HttpClient);
+
+        it.each([
+            ['The Violation', 'The Deceit'],
+            ['Intro', 'Outro'],
+            ['Part I', 'Part II'],
+            ['Symphony No. 5', 'Symphony No. 6'],
+            ['Death Atlas', ''],
+        ])('should not take the lyrics of "%s" from "%s" by the same artist', async (title, other) => {
+            const api = answer(undefined, [
+                { trackName: other, artistName: 'Band', albumName: 'Album', duration: 200, plainLyrics: 'wrong' },
+            ]);
+
+            expect((await api.getLyricsAsync('Band', title, 'Album', 200)).text).toBe('');
+        });
+
+        it.each([
+            ['Der Lindenbaum', 'Der Lindenbaum (Remastered 2009)'],
+            ['Where Is Everybody', 'Where Is Everybody?'],
+            ['Corazón', 'corazon'],
+            ['Labyrinth', 'Labyrinthe'],
+            ['Part II', 'Part II - Live'],
+        ])('should still find "%s" when it is called "%s"', async (title, other) => {
+            const api = answer(undefined, [{ trackName: other, artistName: 'Band', plainLyrics: 'right' }]);
+
+            expect((await api.getLyricsAsync('Band', title)).text).toBe('right');
+        });
+
+        it('should give nothing for a song LRCLIB knows as instrumental, instead of searching for another one', async () => {
+            const api = answer({ trackName: 'Prelude', instrumental: true }, [
+                { trackName: 'Prelude', artistName: 'Band', plainLyrics: 'wrong' },
+            ]);
+
+            expect((await api.getLyricsAsync('Band', 'Prelude')).text).toBe('');
+        });
+
+        it('should use the plain text of another recording, whose timing would run ahead or behind', async () => {
+            const live = { trackName: 'Song', artistName: 'Band', duration: 300, syncedLyrics: '[00:01.00]a', plainLyrics: 'a' };
+
+            const other = await answer(undefined, [live]).getLyricsAsync('Band', 'Song', '', 240);
+            const same = await answer(undefined, [live]).getLyricsAsync('Band', 'Song', '', 295);
+            const onlySynced = await answer(undefined, [{ ...live, plainLyrics: null }]).getLyricsAsync('Band', 'Song', '', 240);
+
+            expect([other.isSynced, other.text, same.isSynced, onlySynced.isSynced]).toEqual([false, 'a', true, true]);
+        });
     });
 });

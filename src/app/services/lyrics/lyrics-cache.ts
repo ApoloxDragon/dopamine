@@ -12,6 +12,9 @@ import { LyricsModel } from './lyrics-model';
 interface CachedLyrics {
     sourceName: string;
     text: string;
+    /** Synced lyrics: the lines and when each starts (seconds). Left out for plain lyrics. */
+    lines?: string[];
+    times?: number[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -41,7 +44,9 @@ export class LyricsCache {
                 }
 
                 if (this.isCachedLyrics(entry) && !StringUtils.isNullOrWhiteSpace(entry.text)) {
-                    return LyricsModel.plain(track, entry.sourceName, LyricsSourceType.online, entry.text);
+                    return this.isSynced(entry.lines, entry.times)
+                        ? LyricsModel.timed(track, entry.sourceName, LyricsSourceType.online, entry.text, entry.lines!, entry.times!)
+                        : LyricsModel.plain(track, entry.sourceName, LyricsSourceType.online, entry.text);
                 }
             }
         } catch (e: unknown) {
@@ -70,6 +75,12 @@ export class LyricsCache {
             const tempPath = `${cachePath}.${randomBytes(8).toString('hex')}.tmp`;
             const entry: CachedLyrics = { sourceName: lyrics.sourceName, text: lyrics.plainText };
 
+            // Without these, synced lyrics were only synced the first time (unless an .lrc could be saved next to the song).
+            if (this.isSynced(lyrics.textLines, lyrics.startTimeStamps)) {
+                entry.lines = lyrics.textLines;
+                entry.times = lyrics.startTimeStamps;
+            }
+
             try {
                 await this.fileAccess.writeJsonToFileAsync(tempPath, entry);
                 this.fileAccess.renameFileOrDirectory(tempPath, cachePath);
@@ -79,6 +90,17 @@ export class LyricsCache {
         } catch (e: unknown) {
             this.logger.error(e, 'Could not save downloaded lyrics', 'LyricsCache', 'saveLyricsAsync');
         }
+    }
+
+    private isSynced(lines: unknown, times: unknown): boolean {
+        return (
+            Array.isArray(lines) &&
+            Array.isArray(times) &&
+            lines.length > 0 &&
+            lines.length === times.length &&
+            lines.every((x) => typeof x === 'string') &&
+            times.every((x) => typeof x === 'number' && Number.isFinite(x) && x >= 0)
+        );
     }
 
     private isCachedLyrics(value: unknown): value is CachedLyrics {

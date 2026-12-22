@@ -156,6 +156,26 @@ describe('OnlineLyricsGetter', () => {
             azLyricsApiMock.verify((x) => x.getLyricsAsync(It.isAny(), It.isAny()), Times.never());
         });
 
+        it('should not save an .lrc for a CUE track (it would become the lyrics of the whole album), but still give synced lyrics', async () => {
+            const track = {
+                path: '/music/Album.flac|3',
+                isCueTrack: true,
+                rawFirstArtist: 'artist',
+                rawTitle: 'title',
+                rawAlbumTitle: 'album',
+                durationInMilliseconds: 200000,
+            } as unknown as TrackModel;
+            lrcLibApiMock.reset();
+            lrcLibApiMock
+                .setup((x) => x.getLyricsAsync(It.isAny(), It.isAny(), It.isAny(), It.isAny()))
+                .returns(() => Promise.resolve(new Lyrics('LRCLIB', '[00:01.00]one\n[00:20.00]two', true)));
+
+            const lyrics = await createInstance().getLyricsAsync(track);
+
+            expect(lyrics.startTimeStamps).toEqual([1, 20]);
+            fileAccessMock.verify((x) => x.writeToFile(It.isAny(), It.isAny()), Times.never());
+        });
+
         it('should not overwrite an existing .lrc file when saving LRCLIB synced lyrics', async () => {
             // Arrange
             const track: TrackModel = MockCreator.createTrackModel('/music/song.mp3', 'Title', 'Artist');

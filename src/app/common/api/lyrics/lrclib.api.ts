@@ -35,8 +35,7 @@ export class LrcLibApi implements ILyricsApi {
         'Lrclib-Client': 'Dopamine/3.0.12 (https://github.com/digimezzo/dopamine)',
     });
 
-    private static readonly bracketedTagsRegex: RegExp =
-        /\([^)]*\)|\[[^\]]*\]|【[^】]*】|「[^」]*」|『[^』]*』|〈[^〉]*〉|《[^》]*》/g;
+    private static readonly bracketedTagsRegex: RegExp = /\([^)]*\)|\[[^\]]*\]|【[^】]*】|「[^」]*」|『[^』]*』|〈[^〉]*〉|《[^》]*》/g;
     private static readonly trailingFeatureRegex: RegExp = /\s+(?:feat\.?|ft\.?|featuring)\s+.*$/i;
     private static readonly specialLatinMap: Record<string, string> = {
         ı: 'i',
@@ -48,12 +47,20 @@ export class LrcLibApi implements ILyricsApi {
         đ: 'd',
     };
 
+    /** How alike the titles must be, whatever the rest says: another song by the same artist is still another song. */
+    public static readonly minimumTitleSimilarity: number = 0.6;
+    /** Synced lyrics of a recording whose length differs more than this (seconds) would run ahead or behind. */
+    public static readonly maximumSyncedDifference: number = 10;
+
     public readonly sourceName: string = 'LRCLIB';
 
     public constructor(private httpClient: HttpClient) {}
 
     public static normalize(value: string = ''): string {
-        const nfkc = value.replace(/^\uFEFF/, '').trim().normalize('NFKC');
+        const nfkc = value
+            .replace(/^\uFEFF/, '')
+            .trim()
+            .normalize('NFKC');
         if (nfkc.length === 0) {
             return '';
         }
@@ -111,6 +118,17 @@ export class LrcLibApi implements ILyricsApi {
         return (2 * hits) / (s1.length - 1 + (s2.length - 1));
     }
 
+    /** The same title, give or take spelling; "Part I" and "Part II" (or "Song 1" and "Song 2") are not. */
+    public static isSameTitle(a: string, b: string): boolean {
+        const numbers = (x: string): string =>
+            LrcLibApi.normalize(x)
+                .split(' ')
+                .filter((word) => /^(\d+|[ivx]+)$/.test(word))
+                .join(' ');
+
+        return LrcLibApi.similarity(a, b) >= LrcLibApi.minimumTitleSimilarity && numbers(a) === numbers(b);
+    }
+
     public static scoreCandidate(query: LrcLibQuery, candidate: LrcLibRecord): number {
         let weightSum = 0.6;
         let score = 0.6 * LrcLibApi.similarity(query.track, candidate.trackName ?? '');
@@ -149,7 +167,7 @@ export class LrcLibApi implements ILyricsApi {
         for (const candidate of candidates) {
             const hasSynced = !StringUtils.isNullOrWhiteSpace(candidate.syncedLyrics ?? undefined);
             const hasPlain = !StringUtils.isNullOrWhiteSpace(candidate.plainLyrics ?? undefined);
-            if (!hasSynced && !hasPlain) {
+            if ((!hasSynced && !hasPlain) || !LrcLibApi.isSameTitle(query.track, candidate.trackName ?? '')) {
                 continue;
             }
 
@@ -162,12 +180,7 @@ export class LrcLibApi implements ILyricsApi {
         return best;
     }
 
-    public async getLyricsAsync(
-        artist: string,
-        title: string,
-        album: string = '',
-        durationInSeconds: number = 0,
-    ): Promise<Lyrics> {
+    public async getLyricsAsync(artist: string, title: string, album: string = '', durationInSeconds: number = 0): Promise<Lyrics> {
         if (StringUtils.isNullOrWhiteSpace(artist) || StringUtils.isNullOrWhiteSpace(title)) {
             return Lyrics.empty();
         }
@@ -176,6 +189,11 @@ export class LrcLibApi implements ILyricsApi {
         const exactLyrics = this.toLyrics(exactRecord);
         if (!StringUtils.isNullOrWhiteSpace(exactLyrics.text)) {
             return exactLyrics;
+        }
+
+        // LRCLIB knows this very recording, and that nobody sings on it: do not go looking for another song's words.
+        if (exactRecord?.instrumental === true) {
+            return Lyrics.empty();
         }
 
         const candidates = await this.searchCandidatesAsync(artist, title);
@@ -190,7 +208,19 @@ export class LrcLibApi implements ILyricsApi {
             0.45,
         );
 
-        return this.toLyrics(bestMatch?.candidate);
+        return this.toLyrics(LrcLibApi.withoutWrongTiming(bestMatch?.candidate, durationInSeconds));
+    }
+
+    /** Another recording of the song (live, extended): its words are right but its timing is not, so the plain text is used. */
+    private static withoutWrongTiming(record: LrcLibRecord | undefined, durationInSeconds: number): LrcLibRecord | undefined {
+        const isOtherRecording: boolean =
+            durationInSeconds > 0 &&
+            (record?.duration ?? 0) > 0 &&
+            Math.abs(durationInSeconds - record!.duration!) > LrcLibApi.maximumSyncedDifference;
+
+        return isOtherRecording && !StringUtils.isNullOrWhiteSpace(record?.plainLyrics ?? undefined)
+            ? { ...record, syncedLyrics: undefined }
+            : record;
     }
 
     private async tryExactLookupAsync(

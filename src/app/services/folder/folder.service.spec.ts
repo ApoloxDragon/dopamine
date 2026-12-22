@@ -282,7 +282,7 @@ describe('FolderService', () => {
 
         it.each([
             ['only the song cache', ['cache.json.gz'], [], false],
-            ['the cache, playlists and ratings', ['cache.json.gz'], ['Playlists', 'Ratings'], false],
+            ['the cache, playlists, ratings and lyrics', ['cache.json.gz'], ['Playlists', 'Ratings', 'Lyrics'], false],
             ['an unfinished cache file', ['cache.json.gz.123.tmp'], [], false],
             ['music by a band called Dopamine', ['01 Song.flac'], [], true],
             ['albums next to the cache', ['cache.json.gz'], ['2001 - Album'], true],

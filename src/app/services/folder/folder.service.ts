@@ -116,7 +116,7 @@ export class FolderService implements FolderServiceBase {
     }
 
     /**
-     * The "Dopamine" folder the app makes in a music folder (song cache, playlists, ratings backup) is not music. A folder
+     * The "Dopamine" folder the app makes in a music folder (song cache, playlists, ratings backup, lyrics) is not music. A folder
      * with that name that holds anything else (the band Dopamine, say) is shown as usual.
      */
     private async isOwnDataFolderAsync(folderPath: string): Promise<boolean> {
@@ -124,7 +124,7 @@ export class FolderService implements FolderServiceBase {
             return false;
         }
 
-        const own: RegExp = /^(cache\.json\.gz(\.\d+\.tmp)?|Playlists|Ratings)$/;
+        const own: RegExp = /^(cache\.json\.gz(\.\d+\.tmp)?|Playlists|Ratings|Lyrics)$/;
 
         try {
             const names: string[] = [
