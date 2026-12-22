@@ -121,7 +121,7 @@
     "fast-refresh": "Fast refresh",
     "fast-refresh-description": "Looks only at songs that were added, changed or removed. Quick.",
     "full-refresh": "Full refresh",
-    "full-refresh-description": "Reads every song again, also the ones that did not change. Use it after an update that improves how songs are read. Takes longer.",
+    "full-refresh-description": "Goes through every song again, also the ones that did not change. With the song cache on, unchanged songs come from the cache, except after an update that reads songs better. Takes longer.",
     "download-title": "Ladda ner",
     "download-action": "Ladda ner",
     "download-missing-album-covers": "Ladda ner saknade skivomslag",
