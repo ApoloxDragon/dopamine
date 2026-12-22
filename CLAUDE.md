@@ -3,7 +3,8 @@
 **Read `docs/SESSION-NOTES.md` first** (current state, known traps, commands and their times) and update it when you learn
 something that cost time to find out.
 
-Work on a `claude/...` branch with pull requests to `apolox-dev` (the development branch). `apolox-master` only gets
+Work directly on `apolox-dev`, the development branch (owner's choice, 2026-12-22): no `claude/...` branches or pull requests
+unless asked. Nothing else reviews it, so run `scripts/dev/try-fix.sh` before pushing code. `apolox-master` only gets
 `apolox-dev` merged in for a release; releases are built from `apolox-master`. Builds from anything but the release
 workflow are dev builds (developer options, extra logging, a warning at startup); see `docs/dev-builds.md`. Write overviews in `docs/cue-support/LOG.md` (use `scripts/dev/devlog.sh`) and anything uncertain or risky in `docs/cue-support/DRAFTS.md`. Explain drafts and risky edits before doing them. Don't delete code just to delete it.
 

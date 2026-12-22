@@ -24,6 +24,7 @@ faster and safer. ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.13 by D
 
 ### Fixed
 
+- The search bar has the right colours on the now playing and highlight screens too.
 - Playing a song by clicking it in the Songs page works again (it was broken in official Dopamine 3.0.13).
 - A home server that is asleep can't keep Dopamine's window from appearing any more.
 - Songs on a home server no longer disappear from your collection when the server falls asleep during a refresh, or when you

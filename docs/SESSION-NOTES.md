@@ -5,10 +5,11 @@ What a new session needs to know without finding it out again. Facts that took t
 
 ## Where things are
 
-- Version on the way: **3.4.0-apolox**, pull request 25 into `apolox-dev` (official Dopamine 3.0.13 merged, to-do list done).
-  3.3.4 was never released; its change log section stays.
-- Next: owner tests the deb → merge PR 25 → PR `apolox-dev` → `apolox-master` → `release.yml` on `apolox-master` with
-  `publish=true`. **Nothing is released without the owner saying so.**
+- Version on the way: **3.4.0-apolox**, all on `apolox-dev` (official Dopamine 3.0.13 plus its first change after that). 3.3.4 was
+  never released; its change log section stays.
+- **Work directly on `apolox-dev`** (owner's choice), no `claude/...` branches. Next: PR `apolox-dev` → `apolox-master` →
+  `release.yml` on `apolox-master` with `publish=true`. **Nothing is released without the owner saying so.**
+- A scheduled Claude task looks for new official changes every Monday at noon and reports to the owner; it changes nothing.
 - **The fork will be called Reuptake from 3.5.0** (not earlier); why and how: `feature-ideas.md`, 3.5.
 - Plans: `feature-ideas.md` (3.4.x, 3.5), D21 (sync between computers, "Continue on this PC" in its first version), D22 (tabs in
   memory, not urgent). Overview of everything: `PROJECT-OVERVIEW.md`.
@@ -40,8 +41,9 @@ What a new session needs to know without finding it out again. Facts that took t
 - **"Could not open the file" is not "the song is broken".** `IndexingSuccess = 0` hides a song. System errors (ENOENT, EIO,
   EHOSTDOWN, ...) must leave the row alone (`TrackFiller`).
 - **Never ask a share something synchronously in the window** (`existsSync` can hang for a minute): `checkAsync`, 3 s limit.
-- **Angular removes the styles of closed components.** Classes borrowed from another component need that component's scss in
-  `styleUrls`.
+- **Angular removes the styles of closed components.** Classes that several components share belong in `src/css` (as the search box
+  since upstream's 4cb094f5), not in one component's scss.
+- **An upstream merge without conflicts can still break the build:** look for files they moved or deleted that our code uses.
 - **An album without a cover has `Constants.emptyImage`** (transparent, truthy) as its picture.
 - **`tar` is pinned to 8** (7 has high advisories), and version 8 refuses streams: `node-gyp` must be 13, and `pacote` cannot unpack
   (Angular's tools only look up versions with it, `ng update` works). Sessions install with `--ignore-scripts` and have cached
@@ -73,8 +75,7 @@ pushing tags and changing Actions settings does not.
 
 ## Branches to delete, and how to get one back
 
-Kept: `apolox-master` (releases), `apolox-dev` (development), `master` (copy of official Dopamine) and the open pull request's
-branch. All others were checked on 2026-12-22: nothing exists only there. To restore one: `git push origin <commit>:refs/heads/<name>`.
+Kept: `apolox-master` (releases), `apolox-dev` (development) and `master` (copy of official Dopamine). All others were checked on 2026-12-22: nothing exists only there. To restore one: `git push origin <commit>:refs/heads/<name>`.
 
 | Branch | Last commit | Why it can go |
 | --- | --- | --- |
@@ -83,25 +84,26 @@ branch. All others were checked on 2026-12-22: nothing exists only there. To res
 | `1279_MissingMetadata` | `1671bcb411cd` | same branch still on digimezzo/dopamine |
 | `armBuild` | `a46d04bce874` | same branch still on digimezzo/dopamine |
 | `audioDeviceSelection` | `40fb4f5400f4` | same branch still on digimezzo/dopamine |
-| `claude/beautiful-faraday-hdjqhv` | `c288aefb5986` | every commit is in the 3.4.0 branch |
-| `claude/beautiful-faraday-hdjqhv-3.2.2` | `28a36ebeb2d1` | every commit is in the 3.4.0 branch |
-| `claude/beautiful-faraday-hdjqhv-3.2.3` | `aa16a0cbbc4a` | every commit is in the 3.4.0 branch |
-| `claude/beautiful-faraday-hdjqhv-3.3.1` | `6d1b1fe326d8` | every commit is in the 3.4.0 branch |
-| `claude/beautiful-faraday-hdjqhv-3.3.2` | `29fd6f81ab83` | every commit is in the 3.4.0 branch |
-| `claude/beautiful-faraday-hdjqhv-3.3.4` | `d35199347dda` | its commits are in the 3.4.0 branch (two re-applied there) |
-| `claude/beautiful-faraday-hdjqhv-3.3.4-extras` | `c288aefb5986` | every commit is in the 3.4.0 branch |
-| `claude/beautiful-faraday-hdjqhv-3.3.4-fixes` | `70e20bc0c8aa` | every commit is in the 3.4.0 branch |
-| `claude/beautiful-faraday-hdjqhv-ci` | `26cb359c93eb` | every commit is in the 3.4.0 branch |
-| `claude/beautiful-faraday-hdjqhv-dev-workflow` | `d7d525ab8c26` | every commit is in the 3.4.0 branch |
-| `claude/beautiful-faraday-hdjqhv-lan-sync-plan` | `aea4c261e7e5` | every commit is in the 3.4.0 branch |
-| `claude/beautiful-faraday-hdjqhv-merge-all` | `f3d26bde0d49` | every commit is in the 3.4.0 branch |
-| `claude/beautiful-faraday-hdjqhv-network-drives` | `40fdd55989e8` | every commit is in the 3.4.0 branch |
-| `claude/beautiful-faraday-hdjqhv-settings-search` | `e942345001db` | every commit is in the 3.4.0 branch |
-| `claude/beautiful-faraday-hdjqhv-upstream-sync` | `09042e87c276` | every commit is in the 3.4.0 branch |
-| `claude/experimental` | `7b2a71d38edc` | every commit is in the 3.4.0 branch |
+| `claude/beautiful-faraday-hdjqhv` | `c288aefb5986` | every commit is in `apolox-dev` |
+| `claude/beautiful-faraday-hdjqhv-3.2.2` | `28a36ebeb2d1` | every commit is in `apolox-dev` |
+| `claude/beautiful-faraday-hdjqhv-3.2.3` | `aa16a0cbbc4a` | every commit is in `apolox-dev` |
+| `claude/beautiful-faraday-hdjqhv-3.3.1` | `6d1b1fe326d8` | every commit is in `apolox-dev` |
+| `claude/beautiful-faraday-hdjqhv-3.3.2` | `29fd6f81ab83` | every commit is in `apolox-dev` |
+| `claude/beautiful-faraday-hdjqhv-3.3.4` | `d35199347dda` | its commits are in `apolox-dev` (two re-applied there) |
+| `claude/beautiful-faraday-hdjqhv-3.3.4-extras` | `c288aefb5986` | every commit is in `apolox-dev` |
+| `claude/beautiful-faraday-hdjqhv-3.3.4-fixes` | `70e20bc0c8aa` | every commit is in `apolox-dev` |
+| `claude/beautiful-faraday-hdjqhv-ci` | `26cb359c93eb` | every commit is in `apolox-dev` |
+| `claude/beautiful-faraday-hdjqhv-dev-workflow` | `d7d525ab8c26` | every commit is in `apolox-dev` |
+| `claude/beautiful-faraday-hdjqhv-lan-sync-plan` | `aea4c261e7e5` | every commit is in `apolox-dev` |
+| `claude/beautiful-faraday-hdjqhv-merge-all` | `f3d26bde0d49` | every commit is in `apolox-dev` |
+| `claude/beautiful-faraday-hdjqhv-network-drives` | `40fdd55989e8` | every commit is in `apolox-dev` |
+| `claude/beautiful-faraday-hdjqhv-settings-search` | `e942345001db` | every commit is in `apolox-dev` |
+| `claude/beautiful-faraday-hdjqhv-upstream-3.0.13` | `3dd54f175165` | pull request 25, merged into `apolox-dev` |
+| `claude/beautiful-faraday-hdjqhv-upstream-sync` | `09042e87c276` | every commit is in `apolox-dev` |
+| `claude/experimental` | `7b2a71d38edc` | every commit is in `apolox-dev` |
 | `claude/release-3.2.1` | `67da8db4e0bd` | its change is in `release.yml` since 3.3 |
-| `claude/release-3.3.1-apolox` | `a2c0e9db6054` | every commit is in the 3.4.0 branch |
-| `claude/release-3.3.2-apolox` | `29fd6f81ab83` | every commit is in the 3.4.0 branch |
+| `claude/release-3.3.1-apolox` | `a2c0e9db6054` | every commit is in `apolox-dev` |
+| `claude/release-3.3.2-apolox` | `29fd6f81ab83` | every commit is in `apolox-dev` |
 | `discord` | `6d20ceb7a892` | same branch still on digimezzo/dopamine |
 | `fix1241` | `b2d296491d53` | same branch still on digimezzo/dopamine |
 | `fix1262` | `94bfd6953967` | same branch still on digimezzo/dopamine |

@@ -5,7 +5,7 @@
 | Branch | What it is | How it changes |
 | --- | --- | --- |
 | `master` | Mirror of official Dopamine (Digimezzo) | Only updated from upstream, never committed to |
-| `apolox-dev` | Development: everything merged, ahead of the last release | Pull requests from `claude/...` (and `sync/upstream-...`, `deps/...`) branches |
+| `apolox-dev` | Development: everything merged, ahead of the last release | Worked on directly (since 2026-12-22), after `scripts/dev/try-fix.sh` passes |
 | `apolox-master` | Released versions only | `apolox-dev` is merged into it for a release (one PR per release) |
 
 Release steps:

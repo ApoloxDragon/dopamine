@@ -19,8 +19,7 @@ import { AddToPlaylistMenu } from '../add-to-playlist-menu';
     selector: 'app-playback-queue',
     host: { style: 'display: block' },
     templateUrl: './playback-queue.component.html',
-    // The search box look is shared: Angular removes a component's styles when it closes, so it is loaded here too.
-    styleUrls: ['../search-box/search-box.component.scss', './playback-queue.component.scss'],
+    styleUrls: ['./playback-queue.component.scss'],
     encapsulation: ViewEncapsulation.None,
     providers: [SelectionWatcher],
     standalone: false

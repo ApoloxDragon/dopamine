@@ -452,3 +452,6 @@ None of this replaces trying it in the app with real albums: see "Testing in the
 
 - **2026-12-22** · `Fixed` · Nightly builds: checksum step
     - The merge kept both ways of passing the Windows installer (ours: separate upload, upstream's: unpack the .7z), so 7z asked to overwrite and aborted. Upstream's way kept.
+
+- **2026-12-22** · `Changed` · Merged upstream 4cb094f5 (search box colours on now playing and highlight)
+    - They moved search-box.component.scss to src/css/search-box.scss; the queue and the Settings search no longer load the old file. Work happens directly on apolox-dev from now on.
