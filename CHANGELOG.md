@@ -219,6 +219,43 @@ ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.12 by Digimezzo.
 
 - Album covers missing or outdated on the lock screen and in the operating system's media controls (large covers and cached covers were not shown)
 - Long song titles no longer make Discord drop the Rich Presence
+## [3.0.14] - 2026-12-21
+
+### Fixed
+
+- Translations are not sorted alphabetically
+- Translation updates are not visible when custom translation is available
+
+## [3.0.13] - 2026-12-20
+
+### Added
+
+- Downloaded lyrics are now cached to disk to avoid downloading again
+- It is now possible to pin artists to the top of the artist list (Thank you @JeongJongMun)
+- The progress bar now flows more smoothly
+- LRCLIB synced lyrics provider with .lrc caching (Thank you @dbqp01)
+- Replace discord-rpc with native IPC client (Thank you @dbqp01)
+- Settings screen to configure keyboard shortcuts
+- Pressing arrow keys skips song 10 seconds forward or backward
+- Click or double-click on tray icon in Windows shows the main window
+
+### Changed
+
+- Massive indexing speed improvements
+- Replaced TagLib with music-metadata for reading and editing audio metadata
+- Artist lookups on MusicBrainz now use musicbrainz-api, which keeps to the MusicBrainz rate limits
+- Improved downloading of album covers from Last.fm (Thank you @dbqp01)
+- Updated the Italian translation (Thank you @413Michele)
+- Updated the Simplified Chinese translation (Thank you @jeremyooh)
+- Updated the Vietnamese translation (Thank you @honhatduy)
+
+### Fixed
+
+- Smart playlist text rules now correctly match values with uppercase accented letters (Thank you @vefose)
+- Multiple critical security vulnerabilities
+- Duplicate tracks caused by differences in file path capitalization on Windows
+- Out of order timed lyrics are not shown chronologically
+- Some Album Images not displaying
 
 ## [3.0.12] - 2026-11-07
 
@@ -232,13 +269,14 @@ ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.12 by Digimezzo.
 - Skipping of prefixes in the artists screen has been re-added, but this time it's configurable.
 - It is now possible to create and use your own translations
 - Flatpak installation via FlatPark (Thank you @jing2uo)
+- Option to start playing songs with single click
 
 ### Changed
 
 - Updated the German translation (Thank you @mgfirewater)
 - Updated the Portuguese (Brazil) translation (Thank you @henrique-coder)
 - Updated the Turkish translation (Thank you @mertssmnoglu)
- 
+
 ### Fixed
 
 - Wave progress bar glitches
@@ -298,7 +336,6 @@ ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.12 by Digimezzo.
 - Added an equalizer
 - Added a clear selection button on artists, genres, albums, playlist folders and playlists screens.
 - Added an option to show a more compact total duration in songs lists
-
 
 ### Changed
 

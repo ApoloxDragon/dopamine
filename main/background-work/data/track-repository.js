@@ -174,10 +174,8 @@ class TrackRepository {
         });
     }
 
-    addTrack(track) {
-        const database = this.databaseFactory.create();
-
-        const statement = database.prepare(
+    prepareAddTrack(database) {
+        return database.prepare(
             `INSERT INTO Track(
                     Artists,
                     Genres,
@@ -274,7 +272,9 @@ class TrackRepository {
                     @cueEndMs
                 );`,
         );
+    }
 
+    addTrack(track, statement = this.prepareAddTrack(this.databaseFactory.create())) {
         statement.run({
             artists: track.artists,
             genres: track.genres,

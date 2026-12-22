@@ -21,6 +21,7 @@ import { SettingsBase } from '../../../../common/settings/settings.base';
     selector: 'app-edit-album-dialog',
     templateUrl: './edit-album-dialog.component.html',
     styleUrls: ['./edit-album-dialog.component.scss'],
+    standalone: false
 })
 export class EditAlbumDialogComponent {
     public imagePath: string = '';
@@ -230,7 +231,7 @@ export class EditAlbumDialogComponent {
             try {
                 const fileMetadata = await this.fileMetadataFactory.createAsync(audioPath);
                 fileMetadata.picture = artworkBuffer;
-                fileMetadata.save();
+                await fileMetadata.save();
             } catch (e: unknown) {
                 this.logger.error(e, `Could not embed artwork in file '${track.path}'`, 'EditAlbumDialogComponent', 'embedArtworkInFiles');
             }

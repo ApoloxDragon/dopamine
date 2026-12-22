@@ -4,8 +4,8 @@ import { DragDropModule } from '@angular/cdk/drag-drop';
 import { OverlayModule } from '@angular/cdk/overlay';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { LOCATION_INITIALIZED } from '@angular/common';
-import { HttpClientModule } from '@angular/common/http';
-import { APP_INITIALIZER, ErrorHandler, Injector, NgModule } from '@angular/core';
+import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { ErrorHandler, Injector, NgModule, inject, provideAppInitializer } from '@angular/core';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { MatRippleModule } from '@angular/material/core';
 import { MatDialogModule } from '@angular/material/dialog';
@@ -153,6 +153,7 @@ import { SearchBoxComponent } from './ui/components/search-box/search-box.compon
 import { AdvancedSettingsComponent } from './ui/components/settings/advanced-settings/advanced-settings.component';
 import { AppearanceSettingsComponent } from './ui/components/settings/appearance-settings/appearance-settings.component';
 import { BehaviorSettingsComponent } from './ui/components/settings/behavior-settings/behavior-settings.component';
+import { ShortcutSettingsComponent } from './ui/components/settings/shortcut-settings/shortcut-settings.component';
 import { OnlineSettingsComponent } from './ui/components/settings/online-settings/online-settings.component';
 import { SettingsSearchComponent } from './ui/components/settings/settings-search/settings-search.component';
 import { SettingsComponent } from './ui/components/settings/settings.component';
@@ -251,6 +252,7 @@ import { NavigationServiceBase } from './services/navigation/navigation.service.
 import { ApplicationServiceBase } from './services/application/application.service.base';
 import { AZLyricsApi } from './common/api/lyrics/a-z-lyrics.api';
 import { ChartLyricsApi } from './common/api/lyrics/chart-lyrics.api';
+import { LrcLibApi } from './common/api/lyrics/lrclib.api';
 import { ArtistsFilterPipe } from './ui/pipes/artists-filter.pipe';
 import { TrackRepositoryBase } from './data/repositories/track-repository.base';
 import { FolderRepositoryBase } from './data/repositories/folder-repository.base';
@@ -281,6 +283,7 @@ import { WelcomeLanguageComponent } from './ui/components/welcome/welcome-langua
 import { WelcomeAppearanceComponent } from './ui/components/welcome/welcome-appearance/welcome-appearance.component';
 import { WelcomeMusicComponent } from './ui/components/welcome/welcome-music/welcome-music.component';
 import { WelcomeOnlineComponent } from './ui/components/welcome/welcome-online/welcome-online.component';
+import { WelcomeDonateComponent } from './ui/components/welcome/welcome-donate/welcome-donate.component';
 import { WelcomeDoneComponent } from './ui/components/welcome/welcome-done/welcome-done.component';
 import { WelcomeNavigationButtonsComponent } from './ui/components/welcome/welcome-navigation-buttons/welcome-navigation-buttons';
 import { AccentButtonComponent } from './ui/components/controls/accent-button/accent-button.component';
@@ -373,8 +376,7 @@ export function settingsInitializerFactory(settings: SettingsBase) {
     };
 }
 
-@NgModule({
-    declarations: [
+@NgModule({ declarations: [
         AppComponent,
         WebviewDirective,
         WindowDraggableDirective,
@@ -412,6 +414,7 @@ export function settingsInitializerFactory(settings: SettingsBase) {
         OnlineSettingsComponent,
         SettingsSearchComponent,
         BehaviorSettingsComponent,
+        ShortcutSettingsComponent,
         AboutComponent,
         ComponentsComponent,
         CollectionFoldersComponent,
@@ -496,6 +499,7 @@ export function settingsInitializerFactory(settings: SettingsBase) {
         WelcomeAppearanceComponent,
         WelcomeMusicComponent,
         WelcomeOnlineComponent,
+        WelcomeDonateComponent,
         WelcomeDoneComponent,
         WelcomeNavigationButtonsComponent,
         AccentButtonComponent,
@@ -515,8 +519,7 @@ export function settingsInitializerFactory(settings: SettingsBase) {
         IterableMenuComponent,
         EditArtistDialogComponent,
     ],
-    imports: [
-        BrowserAnimationsModule,
+    bootstrap: [AppComponent], imports: [BrowserAnimationsModule,
         BrowserModule,
         MatSidenavModule,
         MatProgressSpinnerModule,
@@ -535,7 +538,6 @@ export function settingsInitializerFactory(settings: SettingsBase) {
         HammerModule,
         FormsModule,
         ReactiveFormsModule,
-        HttpClientModule,
         AppRoutingModule,
         AngularSplitModule,
         ScrollingModule,
@@ -544,16 +546,12 @@ export function settingsInitializerFactory(settings: SettingsBase) {
                 provide: TranslateLoader,
                 useExisting: UserTranslations,
             },
-        }),
-    ],
-    providers: [
+        })], providers: [
         UserTranslations,
-        {
-            provide: APP_INITIALIZER,
-            useFactory: appInitializerFactory,
-            deps: [TranslateService, Injector],
-            multi: true,
-        },
+        provideAppInitializer(() => {
+        const initializerFn = (appInitializerFactory)(inject(TranslateService), inject(Injector));
+        return initializerFn();
+      }),
         ElectronService,
         DatabaseFactory,
         FileMetadataFactory,
@@ -575,6 +573,7 @@ export function settingsInitializerFactory(settings: SettingsBase) {
         DocumentProxy,
         GitHubApi,
         FanartApi,
+        LrcLibApi,
         ChartLyricsApi,
         AZLyricsApi,
         MusicBrainzApi,
@@ -671,12 +670,10 @@ export function settingsInitializerFactory(settings: SettingsBase) {
         { provide: EventListenerServiceBase, useClass: EventListenerService },
         { provide: AudioVisualizerServiceBase, useClass: AudioVisualizerService },
         { provide: SettingsBase, useClass: Settings },
-        {
-            provide: APP_INITIALIZER,
-            useFactory: settingsInitializerFactory,
-            deps: [SettingsBase],
-            multi: true,
-        },
+        provideAppInitializer(() => {
+        const initializerFn = (settingsInitializerFactory)(inject(SettingsBase));
+        return initializerFn();
+      }),
         { provide: DatabaseMigratorBase, useClass: DatabaseMigrator },
         { provide: SchedulerBase, useClass: Scheduler },
         { provide: ApplicationBase, useClass: Application },
@@ -688,7 +685,6 @@ export function settingsInitializerFactory(settings: SettingsBase) {
             provide: ErrorHandler,
             useClass: GlobalErrorHandler,
         },
-    ],
-    bootstrap: [AppComponent],
-})
+        provideHttpClient(withInterceptorsFromDi()),
+    ] })
 export class AppModule {}

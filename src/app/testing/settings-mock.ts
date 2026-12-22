@@ -29,8 +29,10 @@ export class SettingsMock implements SettingsBase {
     public downloadArtistInformationFromLastFm: boolean;
     public downloadLyricsOnline: boolean;
     public showWaveProgress: boolean = true;
+    public smoothPlaybackProgress: boolean = true;
     public useThickSliders: boolean = false;
     public downloadMissingAlbumCovers: boolean;
+    public downloadArtistImages: boolean;
     public showArtistImages: boolean;
     public showArtistImagesAsBackground: boolean;
     public enableDiscordRichPresence: boolean;
@@ -70,6 +72,10 @@ export class SettingsMock implements SettingsBase {
     public playlistsTabSelectedPlaylistOrder: string;
     public playlistsTabSelectedTrackOrder: string;
     public refreshCollectionAutomatically: boolean;
+    public searchShortcut: string = 'Ctrl+KeyF';
+    public refreshCollectionShortcut: string = 'F5';
+    public skipBackwardShortcut: string = 'ArrowLeft';
+    public skipForwardShortcut: string = 'ArrowRight';
     public saveRatingToAudioFiles: boolean;
     public selectedCollectionPage: number;
     public showAlbumsPage: boolean;
@@ -101,6 +107,7 @@ export class SettingsMock implements SettingsBase {
     public artistSplitSeparators: string;
     public artistSplitExceptions: string;
     public sortPrefixes: string = '';
+    public pinnedArtists: string = '[]';
     public playerType: string;
     public fullPlayerPositionSizeMaximized: string;
     public coverPlayerPosition: string;
@@ -147,6 +154,7 @@ export class SettingsMock implements SettingsBase {
     public richLyricsLineCount: number;
     public richLyricsFontSize: number;
     public showRefreshNotificationAtStartup: boolean;
+    public playOnSingleClick: boolean;
 
     public get albumKeyIndex(): string {
         return this.albumKeyIndexMock;

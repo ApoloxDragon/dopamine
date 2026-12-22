@@ -15,6 +15,7 @@ const { DirectoryWalker } = require('../indexing/directory-walker');
 const { MetadataPatcher } = require('../indexing/metadata-patcher');
 const { TrackFieldCreator } = require('../indexing/track-field-creator');
 const { TrackRepository } = require('../data/track-repository');
+const { TrackImportWriter } = require('../data/track-import-writer');
 const { FileMetadataFactory } = require('../indexing/file-metadata.factory');
 const { IndexablePathFetcher } = require('../indexing/indexable-path-fetcher');
 const { AlbumKeyGenerator } = require('../indexing/album-key-generator');
@@ -65,6 +66,7 @@ class Ioc {
             'FolderReachability',
             new FolderReachability(Ioc.get('FolderRepository'), Ioc.get('Logger'), undefined, Ioc.get('WorkerProxy')),
         );
+        global.iocContainer.set('TrackImportWriter', new TrackImportWriter(Ioc.get('DatabaseFactory'), Ioc.get('TrackRepository')));
 
         global.iocContainer.set('TrackFieldCreator', new TrackFieldCreator());
         global.iocContainer.set(
@@ -103,7 +105,6 @@ class Ioc {
                 Ioc.get('AlbumDetails'),
             ),
         );
-
         global.iocContainer.set(
             'CollectionChecker',
             new CollectionChecker(Ioc.get('TrackRepository'), Ioc.get('IndexablePathFetcher'), Ioc.get('Logger')),
@@ -138,12 +139,13 @@ class Ioc {
             'TrackAdder',
             new TrackAdder(
                 Ioc.get('RemovedTrackRepository'),
-                Ioc.get('FolderTrackRepository'),
                 Ioc.get('TrackRepository'),
                 Ioc.get('IndexablePathFetcher'),
                 Ioc.get('TrackFiller'),
                 Ioc.get('WorkerProxy'),
                 Ioc.get('Logger'),
+                Ioc.get('TrackImportWriter'),
+                Ioc.get('FolderTrackRepository'),
             ),
         );
 

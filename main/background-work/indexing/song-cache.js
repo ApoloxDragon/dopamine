@@ -428,21 +428,30 @@ class SongCache {
     }
 }
 
-/** Gives cached tags when they are still right, and reads (and remembers) the song otherwise. */
+/**
+ * Gives cached tags when they are still right, and reads (and remembers) the song otherwise. Only full reads without the
+ * cover (what the indexer asks for) are cached and served: a read without the duration would store a wrong length.
+ */
 class CachingFileMetadataFactory {
     constructor(fileMetadataFactory, songCache) {
         this.fileMetadataFactory = fileMetadataFactory;
         this.songCache = songCache;
     }
 
-    create(filePath) {
+    async create(filePath, includePicture = true, includeDuration = true) {
+        const cacheable = includePicture === false && includeDuration !== false;
+
+        if (!cacheable) {
+            return this.fileMetadataFactory.create(filePath, includePicture, includeDuration);
+        }
+
         const cached = this.songCache.get(filePath);
 
         if (cached !== undefined) {
             return cached;
         }
 
-        const metadata = this.fileMetadataFactory.create(filePath);
+        const metadata = await this.fileMetadataFactory.create(filePath, includePicture, includeDuration);
         this.songCache.put(filePath, metadata);
 
         return metadata;

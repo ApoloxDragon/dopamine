@@ -7,6 +7,7 @@ import { SettingsBase } from '../../../../common/settings/settings.base';
     templateUrl: './manage-music.component.html',
     styleUrls: ['./manage-music.component.scss'],
     encapsulation: ViewEncapsulation.None,
+    standalone: false
 })
 export class ManageMusicComponent {
     public constructor(@Optional() public settings?: SettingsBase) {}

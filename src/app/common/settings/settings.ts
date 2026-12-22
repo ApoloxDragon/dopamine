@@ -44,6 +44,38 @@ export class Settings implements SettingsBase {
         this.set<string>('language', v);
     }
 
+    public get searchShortcut(): string {
+        return this.get<string>('searchShortcut');
+    }
+
+    public set searchShortcut(v: string) {
+        this.set('searchShortcut', v);
+    }
+
+    public get refreshCollectionShortcut(): string {
+        return this.get<string>('refreshCollectionShortcut');
+    }
+
+    public set refreshCollectionShortcut(v: string) {
+        this.set('refreshCollectionShortcut', v);
+    }
+
+    public get skipBackwardShortcut(): string {
+        return this.get<string>('skipBackwardShortcut');
+    }
+
+    public set skipBackwardShortcut(v: string) {
+        this.set('skipBackwardShortcut', v);
+    }
+
+    public get skipForwardShortcut(): string {
+        return this.get<string>('skipForwardShortcut');
+    }
+
+    public set skipForwardShortcut(v: string) {
+        this.set('skipForwardShortcut', v);
+    }
+
     // albumKeyIndex
     public get albumKeyIndex(): string {
         if (this.cachedAlbumKeyIndex === '-1') {
@@ -173,6 +205,15 @@ export class Settings implements SettingsBase {
 
     public set downloadMissingAlbumCovers(v: boolean) {
         this.set('downloadMissingAlbumCovers', v);
+    }
+
+    // downloadArtistImages
+    public get downloadArtistImages(): boolean {
+        return this.get<boolean>('downloadArtistImages');
+    }
+
+    public set downloadArtistImages(v: boolean) {
+        this.set('downloadArtistImages', v);
     }
 
     // showArtistImages
@@ -781,6 +822,14 @@ export class Settings implements SettingsBase {
         this.set('showWaveProgress', v);
     }
 
+    public get smoothPlaybackProgress(): boolean {
+        return this.get<boolean>('smoothPlaybackProgress') ?? true;
+    }
+
+    public set smoothPlaybackProgress(v: boolean) {
+        this.set('smoothPlaybackProgress', v);
+    }
+
     // useThickSliders
     public get useThickSliders(): boolean {
         return this.get<boolean>('useThickSliders') ?? false;
@@ -917,6 +966,15 @@ export class Settings implements SettingsBase {
 
     public set sortPrefixes(v: string) {
         this.set('sortPrefixes', v);
+    }
+
+    // pinnedArtists
+    public get pinnedArtists(): string {
+        return this.get<string>('pinnedArtists');
+    }
+
+    public set pinnedArtists(v: string) {
+        this.set('pinnedArtists', v);
     }
 
     // playerType
@@ -1330,5 +1388,14 @@ export class Settings implements SettingsBase {
 
     public set showRefreshNotificationAtStartup(v: boolean) {
         this.set('showRefreshNotificationAtStartup', v);
+    }
+
+    // playOnSingleClick
+    public get playOnSingleClick(): boolean {
+        return this.get<boolean>('playOnSingleClick');
+    }
+
+    public set playOnSingleClick(v: boolean) {
+        this.set('playOnSingleClick', v);
     }
 }
