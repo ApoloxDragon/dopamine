@@ -7,6 +7,7 @@ import { SettingsSearch, SettingsSearchResult } from './settings-search';
     templateUrl: './settings-search.component.html',
     styleUrls: ['./settings-search.component.scss'],
     encapsulation: ViewEncapsulation.None,
+    standalone: false,
 })
 export class SettingsSearchComponent {
     private readonly search: SettingsSearch;

@@ -45,7 +45,8 @@ describe('indexing worker integration', () => {
                 IndexingSuccess INTEGER, IndexingFailureReason TEXT, NewRating INTEGER, Love INTEGER,
                 PlayCount INTEGER, SkipCount INTEGER, DateLastPlayed INTEGER, Composers TEXT, Conductor TEXT,
                 BeatsPerMinute INTEGER, ReplayGainTrackGain REAL, ReplayGainTrackPeak REAL,
-                ReplayGainAlbumGain REAL, ReplayGainAlbumPeak REAL
+                ReplayGainAlbumGain REAL, ReplayGainAlbumPeak REAL,
+                AudioPath TEXT, CuePath TEXT, CueStartMs INTEGER, CueEndMs INTEGER
             );
         `);
         database.prepare('INSERT INTO Folder VALUES (1, ?, 1)').run(music);

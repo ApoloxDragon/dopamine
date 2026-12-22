@@ -25,29 +25,46 @@ export interface DiscordActivity {
     instance: boolean;
 }
 
-export function sanitizeDiscordText(text: string | undefined): string | undefined {
-    if (text === undefined) {
+/**
+ * Text that Discord accepts (2 to 128 characters), or undefined when there is no text. The renderer can send anything, and
+ * Discord drops the whole activity for one bad value. Cuts between characters, never through an emoji (a cut surrogate
+ * pair is invalid text), and replaces broken surrogates.
+ */
+export function sanitizeDiscordText(value: unknown): string | undefined {
+    if (typeof value !== 'string' && typeof value !== 'number') {
         return undefined;
     }
 
-    const trimmed = text.trim();
-    if (trimmed.length === 0) {
+    const text = String(value)
+        .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD')
+        .replace(/\0/g, '')
+        .trim();
+
+    if (text.length === 0) {
         return undefined;
     }
 
-    if (trimmed.length === 1) {
-        return `${trimmed}\u200B`;
+    if (text.length === 1) {
+        return `${text}\u200B`;
     }
 
-    if (trimmed.length > MAX_TEXT_LENGTH) {
-        return `${trimmed.slice(0, MAX_TEXT_LENGTH - 1)}…`;
+    if (text.length > MAX_TEXT_LENGTH) {
+        let cut = '';
+        for (const character of text) {
+            if (cut.length + character.length > MAX_TEXT_LENGTH - 1) {
+                break;
+            }
+            cut += character;
+        }
+        return `${cut}…`;
     }
 
-    return trimmed;
+    return text;
 }
 
-function sanitizeImageKeyOrUrl(value: string | undefined): string | undefined {
-    if (value === undefined) {
+/** An asset name such as 'icon' or 'play', or an https address, of at most 256 characters. */
+function sanitizeImageKeyOrUrl(value: unknown): string | undefined {
+    if (typeof value !== 'string') {
         return undefined;
     }
 
@@ -56,7 +73,12 @@ function sanitizeImageKeyOrUrl(value: string | undefined): string | undefined {
         return undefined;
     }
 
-    return trimmed;
+    return trimmed.startsWith('https://') || /^[\w-]+$/.test(trimmed) ? trimmed : undefined;
+}
+
+/** A Unix time in milliseconds that Discord accepts. */
+function isTimestamp(value: unknown): value is number {
+    return typeof value === 'number' && Number.isFinite(value) && value > 0 && Number.isSafeInteger(Math.floor(value));
 }
 
 export function buildDiscordActivity(args: PresenceArgs): DiscordActivity {
@@ -72,47 +94,34 @@ export function buildDiscordActivity(args: PresenceArgs): DiscordActivity {
         activity.status_display_type = args.statusDisplayType;
     }
 
-    const details = sanitizeDiscordText(args.title);
-    if (details !== undefined) {
-        activity.details = details;
-    }
+    activity.details = sanitizeDiscordText(args.title) ?? 'Unknown title';
+    activity.state = sanitizeDiscordText(args.artists) ?? 'Unknown artist';
 
-    const state = sanitizeDiscordText(args.artists);
-    if (state !== undefined) {
-        activity.state = state;
-    }
-
-    if (args.shouldSendTimestamps === true && args.startTime !== undefined && args.startTime > 0) {
-        const timestamps: { start: number; end?: number } = {
-            start: Math.floor(args.startTime / 1000),
-        };
-        if (args.endTime !== undefined && args.endTime > args.startTime) {
-            timestamps.end = Math.floor(args.endTime / 1000);
+    if (args.shouldSendTimestamps === true && isTimestamp(args.startTime)) {
+        // Unix time in milliseconds: with seconds the progress bar ended in 1970 (seen in a user's Discord).
+        const timestamps: { start: number; end?: number } = { start: Math.floor(args.startTime) };
+        if (isTimestamp(args.endTime) && Math.floor(args.endTime) > timestamps.start) {
+            timestamps.end = Math.floor(args.endTime);
         }
         activity.timestamps = timestamps;
     }
 
-    const largeImage = sanitizeImageKeyOrUrl(args.largeImageKey);
+    const largeImage = sanitizeImageKeyOrUrl(args.largeImageKey) ?? 'icon';
     const largeText = sanitizeDiscordText(args.largeImageText);
     const smallImage = sanitizeImageKeyOrUrl(args.smallImageKey);
     const smallText = sanitizeDiscordText(args.smallImageText);
 
-    if (largeImage !== undefined || largeText !== undefined || smallImage !== undefined || smallText !== undefined) {
-        const assets: NonNullable<DiscordActivity['assets']> = {};
-        if (largeImage !== undefined) {
-            assets.large_image = largeImage;
-        }
-        if (largeText !== undefined) {
-            assets.large_text = largeText;
-        }
-        if (smallImage !== undefined) {
-            assets.small_image = smallImage;
-        }
-        if (smallText !== undefined) {
-            assets.small_text = smallText;
-        }
-        activity.assets = assets;
+    const assets: NonNullable<DiscordActivity['assets']> = { large_image: largeImage };
+    if (largeText !== undefined) {
+        assets.large_text = largeText;
     }
+    if (smallImage !== undefined) {
+        assets.small_image = smallImage;
+    }
+    if (smallText !== undefined) {
+        assets.small_text = smallText;
+    }
+    activity.assets = assets;
 
     return activity;
 }
@@ -269,9 +278,10 @@ export class DiscordApi {
             return;
         }
 
+        const client = this._client;
         const activity = buildDiscordActivity(args);
-        this._client
-            .setActivity(activity as unknown as Record<string, unknown>)
+        Promise.resolve()
+            .then(() => client.setActivity(activity as unknown as Record<string, unknown>))
             .then(() => {
                 log.info(
                     `[DiscordApi] [setPresence] Rich Presence updated: ${activity.state ?? ''} - ${activity.details ?? ''} (${

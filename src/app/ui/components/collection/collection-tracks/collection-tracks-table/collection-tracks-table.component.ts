@@ -1,3 +1,4 @@
+import { SettingsBase } from '../../../../../common/settings/settings.base';
 import { Component, Input, OnDestroy, OnInit, ViewEncapsulation, ViewChild, ElementRef, AfterViewInit } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { Logger } from '../../../../../common/logger';
@@ -59,6 +60,7 @@ export class CollectionTracksTableComponent extends TrackBrowserBase implements 
         logger: Logger,
         scrollPositionService: ScrollPositionService,
         searchService: SearchServiceBase,
+        public settings: SettingsBase,
     ) {
         super(
             playbackService,

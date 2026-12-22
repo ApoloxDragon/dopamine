@@ -38,7 +38,7 @@ jest.mock('electron', () => {
         ipcMain: { on: jest.fn(), handle: jest.fn() },
         Menu: { setApplicationMenu: jest.fn(), buildFromTemplate: jest.fn((template) => template) },
         nativeTheme: new EventEmitter(),
-        protocol: { registerFileProtocol: jest.fn() },
+        protocol: { registerFileProtocol: jest.fn(), registerSchemesAsPrivileged: jest.fn(), handle: jest.fn() },
         screen: { getPrimaryDisplay: () => display, getDisplayMatching: () => display },
     };
 });

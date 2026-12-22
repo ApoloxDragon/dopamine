@@ -6,6 +6,7 @@ import { SettingsBase } from '../../../../common/settings/settings.base';
 /** Two rows of covers above the albums: recently added and recently played. Click selects, double-click plays. */
 @Component({
     selector: 'app-album-shelves',
+    standalone: false,
     templateUrl: './album-shelves.component.html',
     styleUrls: ['./album-shelves.component.scss'],
 })

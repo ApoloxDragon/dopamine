@@ -23,8 +23,8 @@ export interface SettingsSearchEntry {
 
 /** Translation keys of the page names, per place. */
 export const settingsPageKeys: Record<SettingsPlace, string[]> = {
-    settings: ['appearance', 'behavior', 'advanced', 'online'],
-    'manage-collection': ['music', 'refresh', 'artists-and-albums'],
+    settings: ['appearance', 'behavior', 'advanced', 'online', 'keyboard-shortcuts'],
+    'manage-collection': ['music', 'refresh', 'albums'],
     equalizer: ['equalizer'],
 };
 
@@ -47,7 +47,13 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
         ['follow-system-color', 'follow-album-cover-color', 'refresh-themes', 'add-more-themes'],
         ['accent', 'colour', 'themes'],
     ),
-    entry('settings', 0, 'images', ['i-prefer-square-images'], ['covers', 'square', 'round', 'artwork']),
+    entry(
+        'settings',
+        0,
+        'images',
+        ['i-prefer-square-images', 'show-artist-images', 'show-artist-images-as-background'],
+        ['covers', 'square', 'round', 'artwork', 'artist pictures', 'background'],
+    ),
     entry('settings', 0, 'tracklist', ['compact-tracklist-view', 'compact-total-duration'], ['song list', 'compact', 'dense']),
     entry('settings', 0, 'title-bar', ['use-system-title-bar'], ['window', 'frame', 'decorations', 'titlebar']),
     entry('settings', 0, 'language', ['choose-language', 'add-more-languages'], ['translation', 'locale']),
@@ -91,6 +97,7 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
     entry('settings', 1, 'dock', ['show-album-art-on-dock-icon'], ['macos', 'icon'], 'darwin'),
     entry('settings', 1, 'follow-song', ['jump-to-playing-song'], ['current song', 'scroll to song']),
     entry('settings', 1, 'scrolling', ['remember-scroll-position'], ['scroll position']),
+    entry('settings', 1, 'tracklist', ['play-on-single-click'], ['song list', 'click', 'double click', 'single click']),
     entry('settings', 1, 'rating', ['show-rating', 'save-rating-to-audio-files'], ['stars', 'tags']),
     entry(
         'settings',
@@ -154,7 +161,13 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
 
     // Settings, Online
     entry('settings', 3, 'updates', ['check-for-updates', 'also-check-for-pre-releases'], ['new version', 'release', 'beta', 'update']),
-    entry('settings', 3, 'lyrics', ['download-lyrics-online'], ['download lyrics', 'internet']),
+    entry(
+        'settings',
+        3,
+        'download-title',
+        ['download-missing-album-covers', 'download-artist-images', 'download-lyrics-online'],
+        ['covers', 'artwork', 'pictures', 'lyrics', 'internet'],
+    ),
     entry(
         'settings',
         3,
@@ -170,6 +183,15 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
         ['lastfm', 'last.fm', 'scrobble', 'scrobbling', 'biography', 'account'],
     ),
     entry('settings', 3, 'listenbrainz', ['enable-listenbrainz-scrobbling'], ['scrobble', 'scrobbling', 'token', 'musicbrainz']),
+
+    // Settings, Keyboard shortcuts
+    entry(
+        'settings',
+        4,
+        'keyboard-shortcuts',
+        ['shortcut-search', 'shortcut-skip-back-10-seconds', 'shortcut-skip-forward-10-seconds'],
+        ['shortcut', 'hotkey', 'keys', 'ctrl', 'keyboard'],
+    ),
 
     // Manage collection
     entry(
@@ -211,22 +233,15 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
     entry(
         'manage-collection',
         2,
-        'download-title',
-        ['download-missing-album-covers', 'download-artist-images', 'show-artist-images-as-background'],
-        ['covers', 'artwork', 'pictures', 'internet'],
-    ),
-    entry(
-        'manage-collection',
-        2,
         'refresh-covers',
-        ['refresh-all-covers', 'overwrite-manually-edited-covers', 'refresh-missing-covers'],
+        ['refresh-all-covers', 'refresh-missing-covers'],
         ['artwork', 'album art'],
     ),
     entry(
         'manage-collection',
         2,
         'refresh-artist-images',
-        ['refresh-all-artist-images', 'overwrite-manually-edited-artist-images', 'refresh-missing-artist-images'],
+        ['refresh-all-artist-images', 'refresh-missing-artist-images'],
         ['artist pictures', 'photos'],
     ),
     entry(

@@ -296,7 +296,7 @@
                         this.addToPlaylistMenu.addTracksToPlaylistAsync(
                             playlist.value.path,
                             playlist.value.name,
-                            this.selectionWatcher.selectedItems
+                            $any(this.selectionWatcher.selectedItems)
                         )
                     "
               >

@@ -90,6 +90,7 @@ describe('CollectionTracksTableComponent', () => {
             loggerMock.object,
             scrollPositionServiceMock.object,
             searchServiceMock.object,
+            new SettingsMock(),
         );
 
         return component;

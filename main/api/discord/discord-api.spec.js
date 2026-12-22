@@ -311,8 +311,8 @@ describe('DiscordApi and sanitizeDiscordText', () => {
                 details: 'Track Title',
                 state: 'Artist Name',
                 timestamps: {
-                    start: 1000,
-                    end: 1200,
+                    start: 1000500,
+                    end: 1200900,
                 },
                 assets: {
                     large_image: 'https://lastfm.freetls.fastly.net/i/u/300x300/cover.png',
@@ -371,8 +371,8 @@ describe('DiscordApi and sanitizeDiscordText', () => {
             await flushMicrotasks();
 
             const payload = client.setActivity.mock.calls[0][0];
-            expect(payload.assets.large_image).toBeUndefined();
-            expect(payload.timestamps).toEqual({ start: 5 });
+            expect(payload.assets.large_image).toBe('icon');
+            expect(payload.timestamps).toEqual({ start: 5000 });
             expect(log.error).toHaveBeenCalled();
         });
     });

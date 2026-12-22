@@ -20,6 +20,7 @@ import { TranslatorServiceBase } from '../../../../services/translator/translato
 
 @Component({
     selector: 'app-collection-statistics',
+    standalone: false,
     host: { style: 'display: block; width: 100%;' },
     templateUrl: './collection-statistics.component.html',
     styleUrls: ['./collection-statistics.component.scss'],

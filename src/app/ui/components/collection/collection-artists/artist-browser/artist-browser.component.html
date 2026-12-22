@@ -118,7 +118,7 @@
                         this.addToPlaylistMenu.addArtistsToPlaylistAsync(
                             playlist.value.path,
                             playlist.value.name,
-                            this.selectionWatcher.selectedItems
+                            $any(this.selectionWatcher.selectedItems)
                         )
                     "
               >
