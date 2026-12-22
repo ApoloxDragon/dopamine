@@ -21,7 +21,7 @@ function fileSystem(folders: Record<string, string[]>, mounts: string = '', exis
 describe('NetworkDrives', () => {
     const gvfs = '/run/user/1000/gvfs';
 
-    it('the regular customer: a Samba share opened in GNOME Files', async () => {
+    it('the regular customer: a Samba share opened in GNOME Files', () => {
         const drives = new NetworkDrives(fileSystem({ [gvfs]: ['smb-share:server=192.168.10.183,share=storage'] }), 1000, 'linux').find();
 
         expect(drives).toEqual([
@@ -155,7 +155,7 @@ describe('NetworkDrives: a share that moved', () => {
         });
     });
 
-    it('should read the share of a stored path', async () => {
+    it('should read the share of a stored path', () => {
         expect(NetworkDrives.sharePathOf(`${gvfs}/smb-share:domain=HOME,server=nas,share=Music%20Files,user=me/a/b.flac`)).toEqual({
             host: 'nas',
             share: 'Music Files',

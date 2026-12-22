@@ -13,11 +13,11 @@ describe('NetworkFolderDialogComponent', () => {
             canConnectShares: true,
             find: jest.fn(() => (allowed ? (options.drives ?? []) : [])),
             resolveSmbUrl: jest.fn(() => options.resolve),
-            connectAsGuestAsync: jest.fn(async () => options.connect),
+            connectAsGuestAsync: jest.fn(() => Promise.resolve(options.connect)),
         };
-        const desktop: any = { showSelectFolderDialogAsync: jest.fn(async () => options.picked ?? '') };
-        const translator: any = { getAsync: jest.fn(async (key: string) => key) };
-        const dialogs: any = { showConfirmationDialogAsync: jest.fn(async () => options.confirm ?? false) };
+        const desktop: any = { showSelectFolderDialogAsync: jest.fn(() => Promise.resolve(options.picked ?? '')) };
+        const translator: any = { getAsync: jest.fn((key: string) => Promise.resolve(key)) };
+        const dialogs: any = { showConfirmationDialogAsync: jest.fn(() => Promise.resolve(options.confirm ?? false)) };
         const dialogRef: any = { close: jest.fn() };
         const component = new NetworkFolderDialogComponent(networkDrives, desktop, translator, dialogs, dialogRef);
         component.ngOnInit();
