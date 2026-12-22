@@ -14,14 +14,12 @@ What a new session needs to know without finding it out again. Facts that took t
 
 ## Open, needs the owner
 
-1. **GitHub Actions is off** for the whole repository (error 422 "Actions has been disabled for this repository"; last run
-   2026-12-14, noticed 2026-12-22). Most likely GitHub did it to save compute on an idle fork, as in November; sessions cannot
-   read the setting. The banner on the Actions tab says why and may have an enable button; otherwise Settings → Actions →
-   General, or GitHub Support. Until then no checks run and nothing can be released. Since then "Merge builds" is Linux only
-   and nothing runs on a schedule: keep it that way.
-2. **Windows and Mac builds of 3.4.0 were never built.** Once Actions is on: run "Nightly builds" on the pull request's branch
-   (every platform, by hand, only uploads test installers) before merging, and before every release. Watch `tar` 8 (pinned for
-   electron-builder).
+1. **GitHub Actions** was off from about 2026-12-14 to 2026-12-22 (error 422 "Actions has been disabled for this repository") and
+   is on again. Most likely GitHub did it to save compute on an idle fork, as in November; sessions cannot read the setting. If
+   it happens again: the banner on the Actions tab, then Settings → Actions → General, then GitHub Support. Since then "Merge
+   builds" is Linux only and nothing runs on a schedule: keep it that way.
+2. **Windows and Mac builds of 3.4.0 were never built.** Run "Nightly builds" on the pull request's branch (every platform, by
+   hand, only uploads test installers) before merging, and before every release.
 3. Not testable in a session: a real network share (gvfs), real Discord, sound, GNOME media controls.
 4. Old branches to delete (below); sessions are not allowed to.
 
@@ -43,6 +41,9 @@ What a new session needs to know without finding it out again. Facts that took t
 - **Angular removes the styles of closed components.** Classes borrowed from another component need that component's scss in
   `styleUrls`.
 - **An album without a cover has `Constants.emptyImage`** (transparent, truthy) as its picture.
+- **`tar` is pinned to 8** (7 has high advisories), and version 8 refuses streams: `node-gyp` must be 13, and `pacote` cannot unpack
+  (Angular's tools only look up versions with it, `ng update` works). Sessions install with `--ignore-scripts` and have cached
+  headers, so only the `clean-install` step of `try-fix.sh` sees a broken install script like CI does.
 - **typemoq** copies arguments given to `.returns()` callbacks: use a plain fake when the test must change them.
 - **`music-metadata` is ES-module only:** tests that really read files run with `npm run test:esm`, under plain jest they fail.
 - **Release builds run the tests with `apoloxChannel=release`:** a test must not assume a dev build. Check with

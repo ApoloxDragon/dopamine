@@ -446,3 +446,6 @@ None of this replaces trying it in the app with real albums: see "Testing in the
 
 - **2026-12-22** · `Changed` · CI: merge builds for Linux only, no weekly check
     - GitHub most likely turned Actions off on the fork for compute use (28 h in a month, 15 h of it merge builds on every platform). Arch, Mac and Windows: Nightly builds by hand, or a release.
+
+- **2026-12-22** · `Fixed` · npm ci failed on CI (tar 8 with node-gyp 12)
+    - "extract needs input or file" while unpacking the Node headers; not seen in sessions (install scripts skipped, headers cached). node-gyp pinned to 13, try-fix.sh has a clean-install step.
