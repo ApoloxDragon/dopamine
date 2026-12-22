@@ -9,6 +9,7 @@ What a new session needs to know without finding it out again. Facts that took t
   3.3.4 was never released; its change log section stays.
 - Next: owner tests the deb → merge PR 25 → PR `apolox-dev` → `apolox-master` → `release.yml` on `apolox-master` with
   `publish=true`. **Nothing is released without the owner saying so.**
+- **The fork will be called Reuptake from 3.5.0** (not earlier); why and how: `feature-ideas.md`, 3.5.
 - Plans: `feature-ideas.md` (3.4.x, 3.5), D21 (sync between computers, "Continue on this PC" in its first version), D22 (tabs in
   memory, not urgent). Overview of everything: `PROJECT-OVERVIEW.md`.
 

@@ -112,7 +112,7 @@ For the next release: `scripts/dev/upstream-diff.sh`, then `upstream-sync-plan.m
   `apolox-master` and `release.yml`.
 - **After that (3.4.x):** Navidrome/Subsonic client, bit-perfect output on Linux with optional EQ, MusicBrainz tagging +
   batch tag editor + file organiser; small ones: queue improvements, Ctrl+K, duplicate finder.
-- **3.5.0:** Electron hardening (contextIsolation, preload, no @electron/remote, CSP) first, then the **phone remote**
+- **3.5.0:** the fork is renamed **Reuptake** (privacy first; see `feature-ideas.md`). Electron hardening (contextIsolation, preload, no @electron/remote, CSP) first, then the **phone remote**
   (local web page, off by default, paired with a code), CD ripping, casting and device sync. An Android companion app can
   use the same connection later (`android-plan.md`, D15).
 - **Remote control today:** KDE Connect (Android) + GSConnect/KDE Connect controls Dopamine through MPRIS (play/pause,
