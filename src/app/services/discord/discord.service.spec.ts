@@ -940,6 +940,25 @@ describe('DiscordService', () => {
             expect(sent[sent.length - 1].endTime).toEqual(5000 + 59000);
         });
 
+        it.each([
+            [';Fleshgod Apocalypse;', DiscordService.showStateInStatus],
+            ['', DiscordService.showAppNameInStatus],
+        ])('should name the artist in the status only when there is one ("%s")', (artists, expected) => {
+            settingsMock.enableDiscordRichPresence = true;
+            const track: Track = new Track('path');
+            track.trackTitle = 'title';
+            track.artists = artists;
+            trackModel = new TrackModel(track, dateTimeMock.object, translatorServiceMock.object, '');
+            setUpPlaybackServiceMock(true, true);
+            const sent = sentArgs();
+            jest.useFakeTimers();
+
+            createDiscordService().initialize();
+            jest.runAllTimers();
+
+            expect([sent[sent.length - 1].statusDisplayType, sent[sent.length - 1].name]).toEqual([expected, undefined]);
+        });
+
         it('should use a cached album cover URL as the large image', () => {
             settingsMock.enableDiscordRichPresence = true;
             setAlbum('Oracles', ';Fleshgod Apocalypse;');

@@ -18,6 +18,7 @@ export class DiscordService {
     /** Discord activity type: "Listening to". */
     public static readonly listeningActivityType: number = 2;
     /** Discord status display type: show the activity's state (the artist) in the status. */
+    public static readonly showAppNameInStatus: number = 0;
     public static readonly showStateInStatus: number = 1;
 
     private _subscription: Subscription | undefined;
@@ -140,6 +141,7 @@ export class DiscordService {
             // Like Spotify: song title, artist, and the album as the cover's caption.
             const album: string = track.rawAlbumTitle;
             const coverUrl: string | undefined = this.showAlbumCover ? this.albumArtResolver.getCachedUrl(track) : '';
+            const hasArtist: boolean = track.rawArtists.length > 0;
 
             const args: PresenceArgs = {
                 title: track.title,
@@ -152,8 +154,8 @@ export class DiscordService {
                 startTime: startTime,
                 endTime: endTime,
                 type: DiscordService.listeningActivityType,
-                // The status reads "Listening to <artist>" instead of "Listening to Dopamine".
-                statusDisplayType: DiscordService.showStateInStatus,
+                // The status reads "Listening to <artist>" instead of "Listening to Dopamine", when there is an artist.
+                statusDisplayType: hasArtist ? DiscordService.showStateInStatus : DiscordService.showAppNameInStatus,
             };
 
             this.ipcProxy.sendToMainProcess('discord-api-command', new DiscordApiCommand(DiscordApiCommandType.SetPresence, args));

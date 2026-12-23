@@ -39,6 +39,8 @@ export class SettingsMock implements SettingsBase {
     public showAlbumCoverInDiscordRichPresence: boolean = true;
     public detailedListeningStatistics: boolean = false;
     public enableLastFmScrobbling: boolean;
+    public scrobbleShortTracksToLastFm: boolean;
+    public scrobbleShortTracksToListenbrainz: boolean;
     public enableListenbrainzScrobbling: boolean;
     public foldersLeftPaneWidthPercent: number;
     public foldersTabOpenedFolder: string;

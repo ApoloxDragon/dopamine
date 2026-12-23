@@ -10,6 +10,7 @@ const MAX_IMAGE_LENGTH = 256;
 export interface DiscordActivity {
     type?: number;
     status_display_type?: number;
+    name?: string;
     details?: string;
     state?: string;
     timestamps?: {
@@ -92,6 +93,11 @@ export function buildDiscordActivity(args: PresenceArgs): DiscordActivity {
 
     if (args.statusDisplayType !== undefined) {
         activity.status_display_type = args.statusDisplayType;
+    }
+
+    const name = sanitizeDiscordText(args.name);
+    if (name !== undefined) {
+        activity.name = name;
     }
 
     activity.details = sanitizeDiscordText(args.title) ?? 'Unknown title';

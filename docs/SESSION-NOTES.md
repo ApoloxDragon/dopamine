@@ -6,7 +6,8 @@ What a new session needs to know without finding it out again. Facts that took t
 ## Where things are
 
 - **3.4.0-apolox is released** (2026-12-22; official Dopamine up to 4cb094f5; 3.3.4's changes are part of it). Its published deb
-  passes the smoke test. Nothing newer is started.
+  passes the smoke test. **3.4.1** is being collected on `apolox-dev` (official
+  Dopamine up to 1fb6d52f, its 3.0.14).
 - **Work directly on `apolox-dev`** (owner's choice), no `claude/...` branches. A release: PR `apolox-dev` → `apolox-master` →
   `release.yml` on `apolox-master` with `publish=true`. **Nothing is released without the owner saying so.**
 - A scheduled Claude task looks for new official changes every Monday at noon and reports to the owner; it changes nothing.
@@ -41,7 +42,8 @@ What a new session needs to know without finding it out again. Facts that took t
 - **Never ask a share something synchronously in the window** (`existsSync` can hang for a minute): `checkAsync`, 3 s limit.
 - **Angular removes the styles of closed components.** Classes that several components share belong in `src/css` (as the search box
   since upstream's 4cb094f5), not in one component's scss.
-- **An upstream merge without conflicts can still break the build:** look for files they moved or deleted that our code uses.
+- **An upstream merge without conflicts can still break the build:** look for files they moved or deleted that our code uses, and
+  for fixes both sides made (the same constructor argument twice). New Spanish texts arrive in English; `i18n.spec.ts` lists them.
 - **An album without a cover has `Constants.emptyImage`** (transparent, truthy) as its picture.
 - **`tar` is pinned to 8** (7 has high advisories), and version 8 refuses streams: `node-gyp` must be 13, and `pacote` cannot unpack
   (Angular's tools only look up versions with it, `ng update` works). Sessions install with `--ignore-scripts` and have cached

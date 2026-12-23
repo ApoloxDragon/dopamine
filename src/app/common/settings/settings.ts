@@ -28,6 +28,11 @@ export class Settings implements SettingsBase {
         const all = await ipcRenderer.invoke('settings:getAll');
         Object.entries(all).forEach(([k, v]) => this.cache.set(k, v));
         this.ready = true;
+
+        // Older versions allowed both. Crossfade took precedence, so keep it.
+        if (this.useCrossfade && this.useGaplessPlayback) {
+            this.useGaplessPlayback = false;
+        }
     }
 
     // defaultLanguage
@@ -565,6 +570,24 @@ export class Settings implements SettingsBase {
 
     public set enableLastFmScrobbling(v: boolean) {
         this.set('enableLastFmScrobbling', v);
+    }
+
+    // scrobbleShortTracksToLastFm
+    public get scrobbleShortTracksToLastFm(): boolean {
+        return this.get<boolean>('scrobbleShortTracksToLastFm');
+    }
+
+    public set scrobbleShortTracksToLastFm(v: boolean) {
+        this.set('scrobbleShortTracksToLastFm', v);
+    }
+
+    // scrobbleShortTracksToListenbrainz
+    public get scrobbleShortTracksToListenbrainz(): boolean {
+        return this.get<boolean>('scrobbleShortTracksToListenbrainz');
+    }
+
+    public set scrobbleShortTracksToListenbrainz(v: boolean) {
+        this.set('scrobbleShortTracksToListenbrainz', v);
     }
 
     // enableListenbrainzScrobbling

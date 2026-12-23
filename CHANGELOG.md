@@ -3,6 +3,29 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.1-apolox] - not released yet
+
+The newest fixes from official Dopamine. ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.14 by Digimezzo.
+
+### Added
+
+- Songs shorter than 30 seconds can be sent to Last.fm and ListenBrainz too, once they have played to the end. Off by default
+  (Settings, Online).
+
+### Changed
+
+- Two outside parts with known security problems are gone from Dopamine. One was only used to read lyrics pages, which the app
+  now does by itself, and the other wasn't used at all.
+
+### Fixed
+
+- With crossfade on, the music could stop for good after the last song of a list, even when it should repeat or play on.
+- Gapless playback and crossfade can no longer be switched on together: only crossfade worked then. If you had both on,
+  crossfade stays on.
+- The side panels can't be made too narrow or too wide any more, and their titles are cut off neatly when there is little room.
+- Discord shows "Listening to Dopamine" for songs without an artist, instead of "Listening to Unknown artist".
+- About 25 texts that were still in English when the app is in Spanish. (The notes of 3.4.0 said all of them were done.)
+
 ## [3.4.0-apolox] - 2026-12-22
 
 A big one: music on a home server keeps playing even after a restart, and everything new from official Dopamine 3.0.13 (and the
@@ -239,12 +262,21 @@ ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.12 by Digimezzo.
 
 - Album covers missing or outdated on the lock screen and in the operating system's media controls (large covers and cached covers were not shown)
 - Long song titles no longer make Discord drop the Rich Presence
-## [3.0.14] - 2026-12-21
+
+## [3.0.14] - 2026-12-22
+
+### Added
+
+- Setting that allows scrobbling songs that are shorter than 30 seconds
 
 ### Fixed
 
 - Translations are not sorted alphabetically
 - Translation updates are not visible when custom translation is available
+- Sidebars don't have a minimum and maximum limit for their width
+- Search bar is not themed on Now playing and Highlights screens
+- Crash when trying to play a song from the Songs screen
+- Gapless and crossfade toggles could be enabled together while only crossfade was enabled anyway
 
 ## [3.0.13] - 2026-12-20
 

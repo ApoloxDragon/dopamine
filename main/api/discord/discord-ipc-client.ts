@@ -58,10 +58,7 @@ export function decodeFrames(buffer: Buffer): { frames: DecodedFrame[]; remainin
     };
 }
 
-export function getIpcSocketPaths(
-    platform: NodeJS.Platform = process.platform,
-    env: NodeJS.ProcessEnv = process.env,
-): string[] {
+export function getIpcSocketPaths(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): string[] {
     if (platform === 'win32') {
         const pipes: string[] = [];
         for (let i = 0; i < 10; i++) {
@@ -306,7 +303,8 @@ export class DiscordIpcClient extends EventEmitter {
             if (pending !== undefined) {
                 this._pending.delete(data.nonce);
                 if (data.evt === 'ERROR') {
-                    const errorPayload = typeof data.data === 'object' && data.data !== null ? (data.data as { message?: unknown }) : undefined;
+                    const errorPayload =
+                        typeof data.data === 'object' && data.data !== null ? (data.data as { message?: unknown }) : undefined;
                     const message = typeof errorPayload?.message === 'string' ? errorPayload.message : 'Discord IPC request failed';
                     pending.reject(new Error(message));
                 } else {

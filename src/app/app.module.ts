@@ -327,6 +327,7 @@ import { EditSmartPlaylistDialogComponent } from './ui/components/dialogs/edit-s
 import { HighlightsPlaybackPaneComponent } from './ui/components/highlights/highlights-playback-pane/highlights-playback-pane.component';
 import { WindowDraggableDirective } from './ui/directives/window-draggable.directive';
 import { ControlsVisibilityDirective, ControlTooltipDirective } from './ui/directives/controls-visibility.directive';
+import { PaneWidthLimitsDirective } from './ui/directives/pane-width-limits.directive';
 import { EditAlbumDialogComponent } from './ui/components/dialogs/edit-album-dialog/edit-album-dialog.component';
 import { ListenbrainzApi } from './common/api/listenbrainz/listenbrainz.api';
 import { ArtistArtworkRepositoryBase } from './data/repositories/artist-artwork-repository.base';
@@ -380,6 +381,7 @@ export function settingsInitializerFactory(settings: SettingsBase) {
         AppComponent,
         WebviewDirective,
         WindowDraggableDirective,
+        PaneWidthLimitsDirective,
         ControlsVisibilityDirective,
         ControlTooltipDirective,
         CdkVirtualScrollViewportPatchDirective,

@@ -157,5 +157,6 @@ Still open:
 1. **Translations:** about 180 texts of this fork (and some upstream ones) are still English in the other 23 languages.
 2. **Tabs kept in memory:** D22 in `cue-support/DRAFTS.md`. Much less urgent now: a tab shows its content 150–210 ms after
    the click (`app-smoke.js`).
-3. **Advisories left:** `parse5` 7 (reading lyrics pages; version 8 is ES-module only) and `plist` 3 (only used to build
-   the Mac version). Both can only crash or hang on crafted input. Try again when cheerio and electron-builder update.
+3. **Advisories left (2026-12-23):** none critical or high in the app itself since 3.4.1, which removed `cheerio` and the unused
+   `node-html-parser` (AZLyrics pages are read with the browser's own parser). In the build tools only: `domutils` 3 (Angular's
+   critical-CSS step, reads our own page; the fix is ES-module only) and `plist` 3 (Mac builds).

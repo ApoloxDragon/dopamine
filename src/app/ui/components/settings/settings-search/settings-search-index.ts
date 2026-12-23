@@ -179,10 +179,16 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
         'settings',
         3,
         'last-fm',
-        ['download-artist-information-from-lastfm', 'enable-last-fm-scrobbling'],
+        ['download-artist-information-from-lastfm', 'enable-last-fm-scrobbling', 'scrobble-short-tracks-to-last-fm'],
         ['lastfm', 'last.fm', 'scrobble', 'scrobbling', 'biography', 'account'],
     ),
-    entry('settings', 3, 'listenbrainz', ['enable-listenbrainz-scrobbling'], ['scrobble', 'scrobbling', 'token', 'musicbrainz']),
+    entry(
+        'settings',
+        3,
+        'listenbrainz',
+        ['enable-listenbrainz-scrobbling', 'scrobble-short-tracks-to-listenbrainz'],
+        ['scrobble', 'scrobbling', 'token', 'musicbrainz'],
+    ),
 
     // Settings, Keyboard shortcuts
     entry(

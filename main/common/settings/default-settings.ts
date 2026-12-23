@@ -54,6 +54,8 @@ export const DEFAULT_SETTINGS = {
     enableDiscordRichPresence: false,
     showAlbumCoverInDiscordRichPresence: true,
     enableLastFmScrobbling: false,
+    scrobbleShortTracksToLastFm: false,
+    scrobbleShortTracksToListenbrainz: false,
     enableListenbrainzScrobbling: false,
     showIconInNotificationArea: true,
     minimizeToNotificationArea: false,

@@ -458,3 +458,9 @@ None of this replaces trying it in the app with real albums: see "Testing in the
 
 - **2026-12-22** · `Added` · 3.4.0-apolox released
     - Run 51021874628: the ARM Mac job found no machine at first, rerun published it. app-smoke.js can run a packaged app (DOPAMINE_APP); the published deb passes.
+
+- **2026-12-23** · `Changed` · Merged upstream up to 1fb6d52f (3.0.14)
+    - 11 conflicts. Kept ours for Discord (status shows the artist via status_display_type; their activity name is supported by the client but not sent). Songs table: both sides added 'settings', ours removed. New crossfade-audio-player.spec.ts; Spanish leftovers translated, with a test.
+
+- **2026-12-23** · `Security` · cheerio and node-html-parser removed
+    - New domutils advisories (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) without a fix for version 3. AZLyrics uses DOMParser; same result on a real page. In the app: 15 -> 6 vulnerable packages, high 7 -> 0.
