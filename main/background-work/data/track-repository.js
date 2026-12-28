@@ -95,6 +95,11 @@ class TrackRepository {
         return failures;
     }
 
+    /**
+     * The tracks were read when the refresh started, which can be minutes ago, and the user goes on listening meanwhile. So their
+     * love, play count, skip count and date last played, which indexing never changes, are not written back. The rating only
+     * changes when the file has one.
+     */
     #prepareUpdateTrack(database) {
         return database.prepare(
             `UPDATE Track
@@ -128,11 +133,7 @@ class TrackRepository {
                 NeedsAlbumArtworkIndexing=@needsAlbumArtworkIndexing,
                 IndexingSuccess=@indexingSuccess,
                 IndexingFailureReason=@indexingFailureReason,
-                NewRating=@rating,
-                Love=@love,
-                PlayCount=@playCount,
-                SkipCount=@skipCount,
-                DateLastPlayed=@dateLastPlayed,
+                NewRating=COALESCE(NULLIF(@rating, 0), NewRating),
                 Composers=@composers,
                 Conductor=@conductor,
                 BeatsPerMinute=@beatsPerMinute,
@@ -182,10 +183,6 @@ class TrackRepository {
             indexingSuccess: track.indexingSuccess,
             indexingFailureReason: track.indexingFailureReason,
             rating: track.rating,
-            love: track.love,
-            playCount: track.playCount,
-            skipCount: track.skipCount,
-            dateLastPlayed: track.dateLastPlayed,
             composers: track.composers,
             conductor: track.conductor,
             beatsPerMinute: track.beatsPerMinute,
