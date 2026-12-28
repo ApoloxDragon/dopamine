@@ -29,6 +29,10 @@ The newest fixes from official Dopamine. ApoloxDragon's fork of Dopamine, based 
   Dopamine doesn't delete those files any more.
 - Changing a playlist while a drive or server is off no longer removes the songs that can't be found at that moment.
 - With crossfade on, the music could stop for good after the last song of a list, even when it should repeat or play on.
+- Songs from albums with a CUE sheet now show up, play and stay in your own playlists. Before, they were invisible there and were
+  removed the next time you changed the playlist.
+- Moving a song inside a smart playlist replaced the playlist's rules. The songs of a smart playlist can't be moved any more.
+- Playlists made by other programs show all their songs, also with accents in the names or with paths relative to the playlist.
 - Your library works again when you come from official Dopamine 3.1.0. Dopamine adds what was missing and keeps everything you have.
 - Windows: the installer no longer uses a folder that has other files in it, because updating or uninstalling empties that folder.
 - With crossfade on: the music goes on when the next song can't be opened (for example on a server that is asleep), pausing or

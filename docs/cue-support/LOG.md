@@ -464,3 +464,6 @@ None of this replaces trying it in the app with real albums: see "Testing in the
 
 - **2026-12-23** · `Security` · cheerio and node-html-parser removed
     - New domutils advisories (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) without a fix for version 3. AZLyrics uses DOMParser; same result on a real page. In the app: 15 -> 6 vulnerable packages, high 7 -> 0.
+
+- **2026-12-28** · `Fixed` · Data-loss and security round for 3.4.1, by agents at high effort, reviewed
+    - Playlist deletes/overwrites, CUE in playlists, smart playlist rules, encodings, SchemaRepairer for official 3.1.0 databases, installer folder, crossfade failures, https only, keys out of the log. docs/SECURE-CODING.md.
