@@ -135,6 +135,15 @@ export class PlaylistService implements PlaylistServiceBase {
             throw new Error('tracksToAdd is undefined');
         }
 
+        if (this.isSmartPlaylistPath(playlistPath)) {
+            this.logger.warn(
+                `Attempted to add tracks to smart playlist '${playlistPath}'. Ignoring request.`,
+                'PlaylistService',
+                'addTracksToPlaylistAsync',
+            );
+            return;
+        }
+
         try {
             for (const path of tracksToAdd.map((x) => x.path)) {
                 await this.fileAccess.appendTextToFileAsync(playlistPath, path);
@@ -380,6 +389,16 @@ export class PlaylistService implements PlaylistServiceBase {
         }
 
         if (!this.areTrackFromSinglePlaylist(tracks)) {
+            return;
+        }
+
+        // The file of a smart playlist holds its rules, not songs.
+        if (this.isSmartPlaylistPath(tracks[0].playlistPath)) {
+            this.logger.warn(
+                `Attempted to reorder tracks of smart playlist '${tracks[0].playlistPath}'. Ignoring request.`,
+                'PlaylistService',
+                'updatePlaylistOrderAsync',
+            );
             return;
         }
 

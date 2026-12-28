@@ -187,6 +187,29 @@ describe('PlaylistService', () => {
             expect(read()).toEqual([cue, offline, '/music/Album.flac|1', '/music/Album.flac|2']);
         });
 
+        it.each(['Smart.dspl', 'SMART.DSPL'])('should never write songs to a smart playlist: %s', async (name) => {
+            const smartFile: string = path.join(root, name);
+            fs.writeFileSync(smartFile, '<smartplaylist/>');
+            const smartTracks: TrackModel[] = tracks('/music/2.flac', '/music/1.flac');
+            smartTracks.forEach((x) => (x.playlistPath = smartFile));
+
+            jest.useFakeTimers();
+            await fileService.updatePlaylistOrderAsync(smartTracks);
+            const isUpdating: boolean = fileService.isUpdatingPlaylistFile;
+            await jest.runAllTimersAsync();
+            jest.useRealTimers();
+            await fileService.addTracksToPlaylistAsync(smartFile, 'Smart', smartTracks);
+            await fileService.removeTracksFromPlaylistsAsync(smartTracks);
+            // The fake timers do not wait for the disk.
+            await new Promise((resolve) => setTimeout(resolve, 50));
+
+            expect(fs.readFileSync(smartFile, 'utf8')).toBe('<smartplaylist/>');
+            expect(fs.readdirSync(root)).toEqual([name]);
+            expect(errors).toEqual([]);
+            // Closing Dopamine waits for this, so it must not stay true.
+            expect(isUpdating).toBe(false);
+        });
+
         it('should not make a new playlist when the playlist is gone', async () => {
             await reorderAsync('/music/1.flac');
 
