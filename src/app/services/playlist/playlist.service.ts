@@ -30,6 +30,7 @@ import { SmartPlaylistParser } from './smart-playlist-parser';
 import { SmartPlaylistQueryBuilder } from './smart-playlist-query-builder';
 import { TrackRepositoryBase } from '../../data/repositories/track-repository.base';
 import { FileFormats } from '../../common/application/file-formats';
+import { CueTrackPath } from '../../common/utils/cue-track-path';
 
 @Injectable()
 export class PlaylistService implements PlaylistServiceBase {
@@ -335,8 +336,11 @@ export class PlaylistService implements PlaylistServiceBase {
 
         const albumKeyIndex = this.settings.albumKeyIndex;
 
+        // The path of a CUE song ("album.flac|3") is not a file. It is only looked up in the library, never on the disk.
+        const isCuePath = (path: string): boolean => CueTrackPath.parse(path) != undefined;
+
         const playablePaths: string[] = playlistEntries
-            .filter((entry) => this.fileValidator.isPlayableAudioFile(entry.decodedPath))
+            .filter((entry) => isCuePath(entry.decodedPath) || this.fileValidator.isPlayableAudioFile(entry.decodedPath))
             .map((entry) => entry.decodedPath);
 
         const dbTracks = this.trackRepository.getTracksForPaths(playablePaths);
@@ -348,9 +352,16 @@ export class PlaylistService implements PlaylistServiceBase {
             }
         }
 
+        const playableCueAudioPaths = new Map<string, boolean>();
+
         for (const path of playablePaths) {
             const dbTrackModel = dbTracksByPath.get(path.toLowerCase());
-            if (dbTrackModel != undefined) {
+
+            if (isCuePath(path)) {
+                if (dbTrackModel != undefined && this.isPlayableCueTrack(dbTrackModel, playableCueAudioPaths)) {
+                    tracks.push(dbTrackModel);
+                }
+            } else if (dbTrackModel != undefined) {
                 tracks.push(dbTrackModel);
             } else {
                 const track: TrackModel = await this.trackModelFactory.createFromFileAsync(path, albumKeyIndex);
@@ -359,6 +370,18 @@ export class PlaylistService implements PlaylistServiceBase {
         }
 
         return tracks;
+    }
+
+    // The songs of an album share one file, which is checked once.
+    private isPlayableCueTrack(track: TrackModel, playableAudioPaths: Map<string, boolean>): boolean {
+        if (!track.isCueTrack) {
+            return false;
+        }
+
+        const isPlayable: boolean = playableAudioPaths.get(track.audioPath) ?? this.fileValidator.isPlayableAudioFile(track.audioPath);
+        playableAudioPaths.set(track.audioPath, isPlayable);
+
+        return isPlayable;
     }
 
     private decodeSmartPlaylist(playlistPath: string): TrackModel[] {

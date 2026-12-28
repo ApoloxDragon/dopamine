@@ -3,6 +3,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { DateTime } from '../../common/date-time';
 import { FileAccess } from '../../common/io/file-access';
+import { FileValidator } from '../../common/validation/file-validator';
+import { Track } from '../../data/entities/track';
 import { TrackModel } from '../track/track-model';
 import { PlaylistDecoder } from './playlist-decoder';
 import { PlaylistEntry } from './playlist-entry';
@@ -107,6 +109,8 @@ describe('PlaylistService', () => {
         let file: string;
         let fileService: PlaylistService;
         let errors: unknown[];
+        let library: Track[];
+        let pathsAskedOnDisk: string[];
 
         const cue: string = '/music/Album.flac|3';
         const offline: string = '/run/user/1000/gvfs/smb-share:server=nas,share=m/2.flac';
@@ -123,21 +127,29 @@ describe('PlaylistService', () => {
             root = fs.mkdtempSync(path.join(os.tmpdir(), 'dopamine-playlist-service-'));
             file = path.join(root, 'p.m3u');
             errors = [];
+            library = [];
+            pathsAskedOnDisk = [];
             const fileAccess: FileAccess = new FileAccess(new DateTime());
+            const pathExists = fileAccess.pathExists.bind(fileAccess);
+            jest.spyOn(fileAccess, 'pathExists').mockImplementation((x) => {
+                pathsAskedOnDisk.push(x);
+                return pathExists(x);
+            });
+            const createModel = (x: Track): TrackModel => new TrackModel(x, {} as any, {} as any, '');
             fileService = new PlaylistService(
                 {} as any,
                 {} as any,
                 { createDefault: () => undefined } as any,
-                { ensurePlaylistsParentFolderExists: () => {} } as any,
+                { playlistsParentFolderPath: root, ensurePlaylistsParentFolderExists: () => {} } as any,
                 new PlaylistDecoder(fileAccess),
-                {} as any,
-                {} as any,
+                { createFromTrack: createModel, createFromFileAsync: async (x: string) => createModel(new Track(x)) } as any,
+                new FileValidator(fileAccess),
                 fileAccess,
-                {} as any,
+                { albumKeyIndex: '' } as any,
                 { info: () => {}, warn: () => {}, error: (e: unknown) => errors.push(e) } as any,
                 {} as any,
                 {} as any,
-                {} as any,
+                { getTracksForPaths: (paths: string[]) => library.filter((x) => paths.includes(x.path)) } as any,
             );
         });
 
@@ -185,6 +197,98 @@ describe('PlaylistService', () => {
             await reorderAsync(cue, '/music/Album.flac|1', '/music/Album.flac|2');
 
             expect(read()).toEqual([cue, offline, '/music/Album.flac|1', '/music/Album.flac|2']);
+        });
+
+        describe('CUE songs', () => {
+            let album: string;
+            let song: string;
+
+            beforeEach(() => {
+                // Windows does not allow | in names
+                album = path.join(root, `Al${process.platform === 'win32' ? '' : '|'}bum's 100%.flac`);
+                song = path.join(root, 'Song.flac');
+                fs.writeFileSync(album, 'album');
+                fs.writeFileSync(song, 'song');
+                library = [cueTrack(album, 1), cueTrack(album, 2), cueTrack(album, 3)];
+            });
+
+            function cueTrack(audioPath: string, trackNumber: number): Track {
+                const track: Track = new Track(`${audioPath}|${trackNumber}`);
+                track.audioPath = audioPath;
+                return track;
+            }
+
+            const getTracksAsync = async (): Promise<TrackModel[]> =>
+                (await fileService.getTracksAsync([new PlaylistModel('p', '', file, '', false)])).tracks;
+
+            const getPathsAsync = async (): Promise<string[]> => (await getTracksAsync()).map((x) => x.path);
+
+            it('should be shown with the file that is played, in the order of the playlist', async () => {
+                write(`${album}|3`, song, `${album}|1`);
+
+                const shown: TrackModel[] = await getTracksAsync();
+
+                expect(shown.map((x) => x.path)).toEqual([`${album}|3`, song, `${album}|1`]);
+                expect(shown.map((x) => x.audioPath)).toEqual([album, song, album]);
+                expect(shown.map((x) => x.isCueTrack)).toEqual([true, false, true]);
+                expect(pathsAskedOnDisk).toEqual([song, album]);
+            });
+
+            it('should stay when one of them is removed or moved', async () => {
+                write(`${album}|1`, song, `${album}|2`, `${album}|3`);
+
+                await fileService.removeTracksFromPlaylistsAsync([(await getTracksAsync())[2]]);
+                expect(await getPathsAsync()).toEqual([`${album}|1`, song, `${album}|3`]);
+
+                await fileService.updatePlaylistOrderAsync((await getTracksAsync()).reverse());
+                while (fileService.isUpdatingPlaylistFile) {
+                    await new Promise((resolve) => setTimeout(resolve, 10));
+                }
+                expect(await getPathsAsync()).toEqual([`${album}|3`, song, `${album}|1`]);
+                expect(fs.readFileSync(album, 'utf8')).toBe('album');
+            });
+
+            it('should be hidden, but stay in the playlist, while their file is offline', async () => {
+                write(`${album}|1`, song, `${album}|2`);
+                fs.renameSync(album, `${album}.offline`);
+
+                expect(await getPathsAsync()).toEqual([song]);
+                await fileService.removeTracksFromPlaylistsAsync(await getTracksAsync());
+
+                fs.renameSync(`${album}.offline`, album);
+                expect(await getPathsAsync()).toEqual([`${album}|1`, `${album}|2`]);
+            });
+
+            it('should not trust lines that are not in the library, and never look for them on the disk', async () => {
+                const hostile: string[] = [
+                    '../../x|3',
+                    '|3',
+                    '/|0',
+                    'a.flac|999999',
+                    `${album}|999999`,
+                    `${album}|${'9'.repeat(5000)}`,
+                    `${song}|1`,
+                    '/etc/passwd|1',
+                    "/x' OR 1=1 --|1",
+                ];
+                write(...hostile, `${album}|2`);
+
+                expect(await getPathsAsync()).toEqual([`${album}|2`]);
+                expect(pathsAskedOnDisk).toEqual([album]);
+
+                await fileService.removeTracksFromPlaylistsAsync(await getTracksAsync());
+                expect(read()).toEqual(hostile);
+                expect(errors).toEqual([]);
+            });
+
+            it('should not play a library entry that has no audio file, or one that is no music', async () => {
+                const passwords: string = path.join(root, 'passwords.txt');
+                fs.writeFileSync(passwords, 'secret');
+                library.push(new Track(`${song}|1`), cueTrack(passwords, 1));
+                write(`${song}|1`, `${passwords}|1`);
+
+                expect(await getPathsAsync()).toEqual([]);
+            });
         });
 
         it.each(['Smart.dspl', 'SMART.DSPL'])('should never write songs to a smart playlist: %s', async (name) => {

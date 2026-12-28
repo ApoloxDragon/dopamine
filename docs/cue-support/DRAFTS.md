@@ -87,6 +87,9 @@ Tracks that start after the end of the file are dropped, which limits the damage
 The Folders view lists files on disk, so a single-file album appears there as one long file. Collection views (albums, artists,
 genres, tracks, playlists) show the CUE tracks. Making the Folders view expand sheets is possible but separate work.
 
+Deleting that long file is refused, because it is the whole album (D1). Accepted for now: a sheet that was not indexed yet does not
+protect its file, so until the next refresh of the collection the file can be deleted like any other.
+
 ## D9. Discord album cover lookup is on by default: `implemented`, needs your review
 
 **What it does.** With Discord Rich Presence enabled (still off by default), the album cover is shown. Discord only accepts images from the
