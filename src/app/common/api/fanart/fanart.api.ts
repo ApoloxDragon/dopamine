@@ -36,7 +36,7 @@ export class FanartApi {
             response = await this.httpClient.get<any>(url).toPromise();
         } catch (e: any) {
             // The error has the whole url, with the API key, and callers log it.
-            throw new Error(`Fanart request failed (${e?.status ?? 'unknown error'})`);
+            throw new Error(`Fanart request failed (${String(e?.status ?? 'unknown error')})`);
         }
 
         return response?.artistthumb?.map((value): string => UrlUtils.toHttps(value.url)).filter((url) => url !== '') ?? [];

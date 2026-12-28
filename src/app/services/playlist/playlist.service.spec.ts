@@ -41,11 +41,12 @@ describe('PlaylistService', () => {
         // '/usb/2.flac' is on an unplugged drive, so it is in the playlist, but not in the tracks
         playlistLines = ['/music/1.flac', '/usb/2.flac', '/music/3.flac', '/music/4.flac'];
 
-        const playlistDecoder: any = { decodePlaylistAsync: async () => playlistLines.map((x) => new PlaylistEntry(x, x)) };
+        const playlistDecoder: any = { decodePlaylistAsync: () => Promise.resolve(playlistLines.map((x) => new PlaylistEntry(x, x))) };
         const fileAccess: any = {
             getFileExtension: () => '.m3u',
-            replaceMultiLineTextInFileAsync: async (_: string, lines: string[]) => {
+            replaceMultiLineTextInFileAsync: (_: string, lines: string[]) => {
                 playlistLines = lines;
+                return Promise.resolve();
             },
         };
 
@@ -148,7 +149,7 @@ describe('PlaylistService', () => {
                 { createDefault: () => undefined } as any,
                 { playlistsParentFolderPath: root, ensurePlaylistsParentFolderExists: () => {} } as any,
                 new PlaylistDecoder(fileAccess),
-                { createFromTrack: createModel, createFromFileAsync: async (x: string) => createModel(new Track(x)) } as any,
+                { createFromTrack: createModel, createFromFileAsync: (x: string) => Promise.resolve(createModel(new Track(x))) } as any,
                 new FileValidator(fileAccess),
                 fileAccess,
                 { albumKeyIndex: '' } as any,

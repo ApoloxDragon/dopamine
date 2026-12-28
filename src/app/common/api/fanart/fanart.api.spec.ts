@@ -34,6 +34,6 @@ describe('FanartApi', () => {
 
         expect(error).toBeInstanceOf(Error);
         expect(error.message).toBe('Fanart request failed (404)');
-        expect(`${error.stack}${JSON.stringify(error)}`).not.toContain(SensitiveInformation.fanartApiKey);
+        expect(`${error.stack ?? ''}${JSON.stringify(error)}`).not.toContain(SensitiveInformation.fanartApiKey);
     });
 });

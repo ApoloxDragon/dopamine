@@ -87,7 +87,7 @@ describe('EditSmartPlaylistDialogComponent', () => {
             errors = [];
             translatorServiceMock
                 .setup((x) => x.getAsync('playlist-name-already-exists', It.isAny()))
-                .returns((_: any, parameters: any) => Promise.resolve(`exists: ${parameters.playlistName}`));
+                .returns((_: any, parameters: any) => Promise.resolve(`exists: ${String(parameters.playlistName)}`));
             root = fs.mkdtempSync(path.join(os.tmpdir(), 'dopamine-smart-playlist-'));
             folder = path.join(root, 'Folder');
             fs.mkdirSync(folder);

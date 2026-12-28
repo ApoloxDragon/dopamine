@@ -141,7 +141,7 @@ describe('CollectionService', () => {
                 songPath = path.join(root, 'Song.flac');
                 fs.writeFileSync(albumPath, 'album');
                 fs.writeFileSync(songPath, 'song');
-                desktopMock.setup((x) => x.moveFileToTrashAsync(It.isAny())).returns(async (x) => fs.unlinkSync(x));
+                desktopMock.setup((x) => x.moveFileToTrashAsync(It.isAny())).returns((x) => fs.promises.unlink(x));
             });
 
             afterEach(() => fs.rmSync(root, { recursive: true, force: true }));

@@ -123,7 +123,7 @@ describe('Schema repair', () => {
             schema[table] = database
                 .prepare('SELECT name, type, "notnull" AS n, dflt_value AS d, pk FROM pragma_table_info(?);')
                 .all(table)
-                .map((x: any) => `${x.name} ${x.type} ${x.n} ${x.d} ${x.pk}`)
+                .map((x: any) => [x.name, x.type, x.n, x.d, x.pk].join(' '))
                 .sort();
         }
 
