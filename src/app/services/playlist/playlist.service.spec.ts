@@ -1,3 +1,11 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { DateTime } from '../../common/date-time';
+import { FileAccess } from '../../common/io/file-access';
+import { TrackModel } from '../track/track-model';
+import { PlaylistDecoder } from './playlist-decoder';
+import { PlaylistEntry } from './playlist-entry';
 import { PlaylistModel } from './playlist-model';
 import { PlaylistNameTakenError } from './playlist-name';
 import { PlaylistService } from './playlist.service';
@@ -15,6 +23,189 @@ import { PlaylistService } from './playlist.service';
 // import { PlaylistService } from './playlist.service';
 
 describe('PlaylistService', () => {
+    const playlistPath: string = '/playlists/p.m3u';
+    let playlistLines: string[];
+    let service: PlaylistService;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+
+        // '/usb/2.flac' is on an unplugged drive, so it is in the playlist, but not in the tracks
+        playlistLines = ['/music/1.flac', '/usb/2.flac', '/music/3.flac', '/music/4.flac'];
+
+        const playlistDecoder: any = { decodePlaylistAsync: async () => playlistLines.map((x) => new PlaylistEntry(x, x)) };
+        const fileAccess: any = {
+            getFileExtension: () => '.m3u',
+            replaceMultiLineTextInFileAsync: async (_: string, lines: string[]) => {
+                playlistLines = lines;
+            },
+        };
+
+        service = new PlaylistService(
+            {} as any,
+            {} as any,
+            { createDefault: () => undefined } as any,
+            { playlistsParentFolderPath: '/playlists', ensurePlaylistsParentFolderExists: () => {} } as any,
+            playlistDecoder,
+            {} as any,
+            { isPlayableAudioFile: (path: string) => !path.startsWith('/usb') } as any,
+            fileAccess,
+            {} as any,
+            { info: () => {}, warn: () => {}, error: () => {} } as any,
+            {} as any,
+            {} as any,
+            {} as any,
+        );
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    function createTracks(...paths: string[]): TrackModel[] {
+        return paths.map((path) => ({ path, playlistPath }) as TrackModel);
+    }
+
+    async function updateOrderAsync(...paths: string[]): Promise<void> {
+        await service.updatePlaylistOrderAsync(createTracks(...paths));
+        await jest.runAllTimersAsync();
+    }
+
+    describe('removeTracksFromPlaylistsAsync', () => {
+        it('should keep unavailable tracks in the playlist', async () => {
+            await service.removeTracksFromPlaylistsAsync(createTracks('/music/3.flac'));
+
+            expect(playlistLines).toEqual(['/music/1.flac', '/usb/2.flac', '/music/4.flac']);
+        });
+
+        it('should remove tracks which have another casing in the playlist', async () => {
+            await service.removeTracksFromPlaylistsAsync(createTracks('/Music/3.FLAC'));
+
+            expect(playlistLines).toEqual(['/music/1.flac', '/usb/2.flac', '/music/4.flac']);
+        });
+    });
+
+    describe('updatePlaylistOrderAsync', () => {
+        it('should keep unavailable tracks at their position in the playlist', async () => {
+            await updateOrderAsync('/music/4.flac', '/music/1.flac', '/music/3.flac');
+
+            expect(playlistLines).toEqual(['/music/4.flac', '/usb/2.flac', '/music/1.flac', '/music/3.flac']);
+        });
+
+        it('should reorder tracks which are in the playlist more than once', async () => {
+            playlistLines = ['/music/1.flac', '/music/1.flac', '/usb/2.flac', '/music/3.flac'];
+
+            await updateOrderAsync('/music/1.flac', '/music/3.flac', '/music/1.flac');
+
+            expect(playlistLines).toEqual(['/music/1.flac', '/music/3.flac', '/usb/2.flac', '/music/1.flac']);
+        });
+    });
+
+    // Real temporary folder: this is about what is left in the playlist file.
+    describe('editing a playlist file with songs that are unavailable', () => {
+        let root: string;
+        let file: string;
+        let fileService: PlaylistService;
+        let errors: unknown[];
+
+        const cue: string = '/music/Album.flac|3';
+        const offline: string = '/run/user/1000/gvfs/smb-share:server=nas,share=m/2.flac';
+        const oddLines: string[] = [
+            '../../etc/passwd',
+            'relative/5.flac',
+            '/usb/S\u00f6ng \u202E\u2603.mp3',
+            '%2e%2e/\0x',
+            '/usb/' + 'x'.repeat(5000),
+        ];
+
+        beforeEach(() => {
+            jest.useRealTimers();
+            root = fs.mkdtempSync(path.join(os.tmpdir(), 'dopamine-playlist-service-'));
+            file = path.join(root, 'p.m3u');
+            errors = [];
+            const fileAccess: FileAccess = new FileAccess(new DateTime());
+            fileService = new PlaylistService(
+                {} as any,
+                {} as any,
+                { createDefault: () => undefined } as any,
+                { ensurePlaylistsParentFolderExists: () => {} } as any,
+                new PlaylistDecoder(fileAccess),
+                {} as any,
+                {} as any,
+                fileAccess,
+                {} as any,
+                { info: () => {}, warn: () => {}, error: (e: unknown) => errors.push(e) } as any,
+                {} as any,
+                {} as any,
+                {} as any,
+            );
+        });
+
+        afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+        const write = (...lines: string[]): void => fs.writeFileSync(file, ['#EXTM3U', ...lines].join('\n'));
+        const read = (): string[] => fs.readFileSync(file, 'utf8').split(os.EOL).slice(0, -1);
+        const tracks = (...paths: string[]): TrackModel[] => paths.map((x) => ({ path: x, playlistPath: file }) as TrackModel);
+
+        async function reorderAsync(...paths: string[]): Promise<void> {
+            await fileService.updatePlaylistOrderAsync(tracks(...paths));
+
+            while (fileService.isUpdatingPlaylistFile) {
+                await new Promise((resolve) => setTimeout(resolve, 10));
+            }
+        }
+
+        it('should keep CUE songs, offline songs and odd lines exactly as they were when a song is removed', async () => {
+            write('/music/1.flac', cue, offline, ...oddLines, '/music/4.flac');
+
+            await fileService.removeTracksFromPlaylistsAsync(tracks('/music/1.flac'));
+
+            expect(read()).toEqual([cue, offline, ...oddLines, '/music/4.flac']);
+        });
+
+        it('should keep them in their place when the songs are reordered', async () => {
+            write('/music/1.flac', cue, offline, ...oddLines, '/music/4.flac');
+
+            await reorderAsync('/music/4.flac', '/music/1.flac');
+
+            expect(read()).toEqual(['/music/4.flac', cue, offline, ...oddLines, '/music/1.flac']);
+        });
+
+        it('should remove one CUE song and keep the other songs of the same file', async () => {
+            write('/music/Album.flac|1', cue, '/music/Album.flac|33', '/music/Album.flac');
+
+            await fileService.removeTracksFromPlaylistsAsync(tracks(cue));
+
+            expect(read()).toEqual(['/music/Album.flac|1', '/music/Album.flac|33', '/music/Album.flac']);
+        });
+
+        it('should reorder CUE songs of the same file', async () => {
+            write('/music/Album.flac|1', offline, '/music/Album.flac|2', cue);
+
+            await reorderAsync(cue, '/music/Album.flac|1', '/music/Album.flac|2');
+
+            expect(read()).toEqual([cue, offline, '/music/Album.flac|1', '/music/Album.flac|2']);
+        });
+
+        it('should not make a new playlist when the playlist is gone', async () => {
+            await reorderAsync('/music/1.flac');
+
+            await expect(fileService.removeTracksFromPlaylistsAsync(tracks('/music/1.flac'))).rejects.toThrow();
+            expect(errors.length).toBeGreaterThan(1);
+            expect(fs.readdirSync(root)).toEqual([]);
+        });
+
+        it('should leave the playlist whole when it cannot be written', async () => {
+            write('/music/1.flac', offline);
+            const before: string = fs.readFileSync(file, 'utf8');
+            jest.spyOn(FileAccess.prototype, 'replaceMultiLineTextInFileAsync').mockRejectedValueOnce(new Error('ENOSPC'));
+
+            await expect(fileService.removeTracksFromPlaylistsAsync(tracks('/music/1.flac'))).rejects.toThrow('ENOSPC');
+
+            expect(fs.readFileSync(file, 'utf8')).toBe(before);
+        });
+    });
+
     describe('updatePlaylistDetailsAsync', () => {
         async function updateAsync(error: Error): Promise<{ thrown: unknown; timesChanged: number }> {
             const service = new PlaylistService(
