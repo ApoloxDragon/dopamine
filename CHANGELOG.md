@@ -3,9 +3,10 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.4.1-apolox] - not released yet
+## [3.4.1-apolox] - 2026-12-28
 
-The newest fixes from official Dopamine. ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.14 by Digimezzo.
+**Please update.** This version fixes several ways in which Dopamine could delete files or playlists you wanted to keep, and brings the
+newest fixes from official Dopamine. ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.14 by Digimezzo.
 
 ### Added
 
@@ -49,6 +50,8 @@ The newest fixes from official Dopamine. ApoloxDragon's fork of Dopamine, based 
 
 - Windows: if you installed Dopamine in a folder with other files of yours, move those files out **before** you update. The
   uninstaller of the version you have now still empties that folder, for example `Music\Dopamine`, where playlists are kept.
+- The Windows and Mac versions are built and tested automatically, but nobody has tried them by hand yet, and the Windows installer
+  has changed. If something is off there, let us know.
 
 ## [3.4.0-apolox] - 2026-12-22
 
