@@ -44,7 +44,7 @@ git fetch origin && git checkout apolox-dev && git pull --ff-only
 | Built with | Angular 21, Electron 43, TypeScript, better-sqlite3 | Flutter 3.47.2 (Dart), Kotlin, Rust audio engine |
 | Copy of official | `master` | `main` |
 | Where work happens | `apolox-dev`, directly | `apolox-dev`, directly |
-| Released versions | `apolox-master` (default branch) | none yet |
+| Released versions | `apolox-master` (default branch) | `apolox-master` (nothing of ours released yet) |
 | Why it exists | CUE albums, home server, statistics, equalizer, privacy | CUE albums that official Flick skips, more than Apple Music |
 | Rules file | `CLAUDE.md` | `AGENTS.md` (official), `docs/APOLOX.md` (ours) |
 
