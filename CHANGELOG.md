@@ -29,6 +29,8 @@ The newest fixes from official Dopamine. ApoloxDragon's fork of Dopamine, based 
   Dopamine doesn't delete those files any more.
 - Changing a playlist while a drive or server is off no longer removes the songs that can't be found at that moment.
 - With crossfade on, the music could stop for good after the last song of a list, even when it should repeat or play on.
+- Your library works again when you come from official Dopamine 3.1.0. Dopamine adds what was missing and keeps everything you have.
+- Windows: the installer no longer uses a folder that has other files in it, because updating or uninstalling empties that folder.
 - With crossfade on: the music goes on when the next song can't be opened (for example on a server that is asleep), pausing or
   stopping halfway no longer mixes up songs, and going back in a song keeps you in that song.
 - The sleep timer really stops the music, also when a song ends while it is fading out.
@@ -38,6 +40,11 @@ The newest fixes from official Dopamine. ApoloxDragon's fork of Dopamine, based 
 - The side panels can't be made too narrow or too wide any more, and their titles are cut off neatly when there is little room.
 - Discord shows "Listening to Dopamine" for songs without an artist, instead of "Listening to Unknown artist".
 - About 25 texts that were still in English when the app is in Spanish. (The notes of 3.4.0 said all of them were done.)
+
+### Good to know
+
+- Windows: if you installed Dopamine in a folder with other files of yours, move those files out **before** you update. The
+  uninstaller of the version you have now still empties that folder, for example `Music\Dopamine`, where playlists are kept.
 
 ## [3.4.0-apolox] - 2026-12-22
 
