@@ -237,6 +237,7 @@
     "edit-playlist": "עריכת רשימת השמעה",
     "create-playlist": "יצירת רשימת השמעה",
     "playlist-name": "שם רשימת השמעה",
+    "playlist-name-already-exists": "A playlist named '{{playlistName}}' already exists in this folder. Nothing was changed.",
     "change-image": "החלפת תמונה",
     "remove-image": "הסרת תמונה",
     "choose-image": "בחירת תמונה",

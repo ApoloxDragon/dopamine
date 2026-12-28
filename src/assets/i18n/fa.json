@@ -237,6 +237,7 @@
     "edit-playlist": "ویرایش لیست پخش",
     "create-playlist": "لیست پخش ایجاد کنید",
     "playlist-name": "نام لیست پخش",
+    "playlist-name-already-exists": "A playlist named '{{playlistName}}' already exists in this folder. Nothing was changed.",
     "change-image": "تغییر تصویر",
     "remove-image": "حذف تصویر",
     "choose-image": "یک تصویر را انتخاب کنید",

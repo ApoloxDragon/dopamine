@@ -237,6 +237,7 @@
     "edit-playlist": "编辑播放列表",
     "create-playlist": "创建播放列表",
     "playlist-name": "播放列表名称",
+    "playlist-name-already-exists": "A playlist named '{{playlistName}}' already exists in this folder. Nothing was changed.",
     "change-image": "更换图片",
     "remove-image": "移除图片",
     "choose-image": "选择图片",

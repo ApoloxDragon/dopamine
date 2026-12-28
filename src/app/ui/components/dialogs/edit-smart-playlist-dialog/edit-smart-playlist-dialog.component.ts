@@ -7,7 +7,9 @@ import { PlaylistServiceBase } from '../../../../services/playlist/playlist.serv
 import { FileAccessBase } from '../../../../common/io/file-access.base';
 import { TextSanitizer } from '../../../../common/text-sanitizer';
 import { Logger } from '../../../../common/logger';
+import { DialogServiceBase } from '../../../../services/dialog/dialog.service.base';
 import { PlaylistImagePath } from '../../../../services/playlist/playlist-image-path';
+import { PlaylistName, PlaylistNameTakenError } from '../../../../services/playlist/playlist-name';
 import { SmartPlaylistParser } from '../../../../services/playlist/smart-playlist-parser';
 import { DesktopBase } from '../../../../common/io/desktop.base';
 import { Constants } from '../../../../common/application/constants';
@@ -51,10 +53,12 @@ export class EditSmartPlaylistDialogComponent implements OnInit {
         private smartPlaylistParser: SmartPlaylistParser,
         private desktop: DesktopBase,
         private guidFactory: GuidFactory,
+        private dialogService: DialogServiceBase,
     ) {
         dialogRef.disableClose = true;
     }
 
+    private loadedPlaylistName: string | undefined;
     public playlistName: string = '';
     public playlistImagePath: string = '';
     public matchAnyRule: boolean = false;
@@ -218,6 +222,7 @@ export class EditSmartPlaylistDialogComponent implements OnInit {
         try {
             const definition = this.smartPlaylistParser.parse(this.data.playlist.path);
             this.playlistName = definition.name;
+            this.loadedPlaylistName = definition.name;
             this.matchAnyRule = definition.match === 'any';
 
             if (definition.limitType != undefined && definition.limitValue != undefined) {
@@ -371,9 +376,16 @@ export class EditSmartPlaylistDialogComponent implements OnInit {
                 ? this.fileAccess.getDirectoryPath(existingPath)
                 : this.playlistService.activePlaylistFolder.path;
             const fileName: string = sanitizedName + '.dspl';
-            const filePath: string = this.fileAccess.combinePath([folderPath, fileName]);
+            // The name inside the file can differ from the name of the file, for example in a copy of another playlist. Only a name that
+            // the user changes renames the file.
+            const keepsPath: boolean = isExistingSmartPlaylist && this.playlistName === this.loadedPlaylistName;
+            const filePath: string = keepsPath ? existingPath : this.fileAccess.combinePath([folderPath, fileName]);
 
             this.fileAccess.createFullDirectoryPathIfDoesNotExist(folderPath);
+
+            if (filePath !== existingPath) {
+                PlaylistName.ensureNotTaken(this.fileAccess, folderPath, sanitizedName, isExistingSmartPlaylist ? existingPath : undefined);
+            }
 
             // Rename instead of deleting the old file: nothing is lost if saving fails, or if only the case of the name changes
             // on a disk that ignores case (then both names are the same file).
@@ -405,6 +417,12 @@ export class EditSmartPlaylistDialogComponent implements OnInit {
             this.logger.info(`Saved smart playlist '${filePath}'`, 'EditSmartPlaylistDialogComponent', 'updatePlaylistAsync');
         } catch (e: unknown) {
             this.logger.error(e, 'Could not save smart playlist', 'EditSmartPlaylistDialogComponent', 'updatePlaylistAsync');
+
+            if (e instanceof PlaylistNameTakenError) {
+                this.dialogService.showErrorDialog(
+                    await this.translatorService.getAsync('playlist-name-already-exists', { playlistName: e.playlistName }),
+                );
+            }
         }
     }
 

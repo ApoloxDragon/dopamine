@@ -237,6 +237,7 @@
     "edit-playlist": "Çalma listesini düzenle",
     "create-playlist": "Çalma listesi oluştur",
     "playlist-name": "Çalma listesi adı",
+    "playlist-name-already-exists": "A playlist named '{{playlistName}}' already exists in this folder. Nothing was changed.",
     "change-image": "Resmi değiştir",
     "remove-image": "Resmi kaldır",
     "choose-image": "Bir resim seçin",

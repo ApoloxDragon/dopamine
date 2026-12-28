@@ -241,6 +241,7 @@ describe('validate i18n', () => {
         'edit-playlist',
         'create-playlist',
         'playlist-name',
+        'playlist-name-already-exists',
         'change-image',
         'remove-image',
         'choose-image',

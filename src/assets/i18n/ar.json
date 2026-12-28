@@ -237,6 +237,7 @@
     "edit-playlist": "تحرير قائمة التشغيل",
     "create-playlist": "إنشاء قائمة تشغيل",
     "playlist-name": "اسم قائمة التشغيل",
+    "playlist-name-already-exists": "A playlist named '{{playlistName}}' already exists in this folder. Nothing was changed.",
     "change-image": "تغيير الصورة",
     "remove-image": "إزالة الصورة",
     "choose-image": "اختر صورة",

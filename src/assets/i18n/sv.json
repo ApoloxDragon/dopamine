@@ -237,6 +237,7 @@
     "edit-playlist": "Redigera spellista",
     "create-playlist": "Skapa spellista",
     "playlist-name": "Spellista namn",
+    "playlist-name-already-exists": "A playlist named '{{playlistName}}' already exists in this folder. Nothing was changed.",
     "change-image": "Byt bild",
     "remove-image": "Ta bort bild",
     "choose-image": "Välj en bild",

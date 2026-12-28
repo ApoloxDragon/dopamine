@@ -18,6 +18,7 @@ import { TranslatorServiceBase } from '../translator/translator.service.base';
 import { PlaylistFileManager } from './playlist-file-manager';
 import { PlaylistModel } from './playlist-model';
 import { PlaylistModelFactory } from './playlist-model-factory';
+import { PlaylistNameTakenError } from './playlist-name';
 import { PlaylistServiceBase } from './playlist.service.base';
 
 // These tests use real temporary folders: they are about which files survive.
@@ -156,6 +157,74 @@ describe('PlaylistFileManager', () => {
             write('Rock.m3u', `Rock-${guid1}-.png`);
             await manager.updatePlaylistAsync(await getPlaylistAsync('Rock.m3u'), 'Rock', Constants.emptyImage);
             expect(names()).toEqual(['Rock.m3u']);
+        });
+    });
+
+    describe('names that exist already', () => {
+        it.each(['Jazz', 'jazz', 'Smart', '../Jazz'])('should refuse to rename to %s, and touch nothing', async (name) => {
+            write('Rock.m3u', `Rock-${guid1}-.png`, 'Jazz.m3u', `Jazz-${guid2}-.png`, 'Smart.dspl', '..Jazz.m3u');
+            const before: string[] = names();
+            const playlist: PlaylistModel = await getPlaylistAsync('Rock.m3u');
+
+            await expect(manager.updatePlaylistAsync(playlist, name, playlist.imagePath)).rejects.toThrow(PlaylistNameTakenError);
+
+            expect(names()).toEqual(before);
+            before.forEach((x) => expect(fs.readFileSync(path.join(folderPath, x), 'utf8')).toBe(x));
+        });
+
+        it.each(['Rock', 'ROCK', 'Smart', 'New?format'])('should refuse to create %s, and touch nothing', (name) => {
+            write('Rock.m3u', 'Smart.dspl', 'Newformat.m3u8');
+
+            expect(() => manager.createPlaylist(new PlaylistFolderModel('Folder', folderPath, true), name)).toThrow(PlaylistNameTakenError);
+
+            expect(names()).toEqual(['Newformat.m3u8', 'Rock.m3u', 'Smart.dspl']);
+            expect(fs.readFileSync(path.join(folderPath, 'Rock.m3u'), 'utf8')).toBe('Rock.m3u');
+        });
+
+        it('should rename when only the case changes', async () => {
+            write('Rock.m3u');
+            const playlist: PlaylistModel = await getPlaylistAsync('Rock.m3u');
+
+            await manager.updatePlaylistAsync(playlist, 'ROCK', Constants.emptyImage);
+
+            expect(names()).toEqual(['ROCK.m3u']);
+            expect(fs.readFileSync(path.join(folderPath, 'ROCK.m3u'), 'utf8')).toBe('Rock.m3u');
+        });
+
+        it('should still change the cover of a playlist that shares its name with a smart playlist', async () => {
+            write('Rock.m3u', 'Rock.dspl');
+            const cover: string = path.join(root, 'cover.png');
+            fs.writeFileSync(cover, 'cover');
+
+            await manager.updatePlaylistAsync(await getPlaylistAsync('Rock.m3u'), 'Rock', cover);
+
+            expect(names()).toEqual([`Rock-${newGuid}-.png`, 'Rock.dspl', 'Rock.m3u']);
+        });
+
+        it('should allow the same name in another folder', () => {
+            write('Rock.m3u');
+            const created: PlaylistModel = manager.createPlaylist(new PlaylistFolderModel('Unsorted', playlistsPath, false), 'Rock');
+            expect(fs.existsSync(created.path)).toBe(true);
+        });
+
+        it.each(['Empty', 'empty', 'Full'])('should refuse to rename a folder to %s, and touch nothing', async (name) => {
+            write('Rock.m3u');
+            fs.mkdirSync(path.join(playlistsPath, 'Empty'));
+            fs.mkdirSync(path.join(playlistsPath, 'Full'));
+            fs.writeFileSync(path.join(playlistsPath, 'Full', 'Jazz.m3u'), '');
+            const folder: PlaylistFolderModel = await getFolderAsync('Folder');
+
+            expect(() => folderService.renamePlaylistFolder(folder, name)).toThrow('already exists');
+
+            expect(fs.readdirSync(playlistsPath).sort()).toEqual(['Empty', 'Folder', 'Full']);
+            expect(names()).toEqual(['Rock.m3u']);
+        });
+
+        it('should rename a folder when only the case changes', async () => {
+            write('Rock.m3u');
+            folderService.renamePlaylistFolder(await getFolderAsync('Folder'), 'FOLDER');
+            expect(fs.readdirSync(playlistsPath)).toEqual(['FOLDER']);
+            expect(fs.readdirSync(path.join(playlistsPath, 'FOLDER'))).toEqual(['Rock.m3u']);
         });
     });
 

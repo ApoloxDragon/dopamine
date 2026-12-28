@@ -237,6 +237,7 @@
     "edit-playlist": "Επεξεργασία playlist",
     "create-playlist": "Δημιουργία playlist",
     "playlist-name": "Όνομα playlist",
+    "playlist-name-already-exists": "A playlist named '{{playlistName}}' already exists in this folder. Nothing was changed.",
     "change-image": "Αλλαγή εικόνας",
     "remove-image": "Αφαίρεση εικόνας",
     "choose-image": "Επιλογή εικόνας",

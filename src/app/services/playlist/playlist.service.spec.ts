@@ -1,3 +1,7 @@
+import { PlaylistModel } from './playlist-model';
+import { PlaylistNameTakenError } from './playlist-name';
+import { PlaylistService } from './playlist.service';
+
 // import { Observable, Subject, Subscription } from 'rxjs';
 // import { IMock, Mock, Times } from 'typemoq';
 // import { FileSystem } from '../../common/io/file-system';
@@ -11,7 +15,43 @@
 // import { PlaylistService } from './playlist.service';
 
 describe('PlaylistService', () => {
-    test.todo('should write tests');
+    describe('updatePlaylistDetailsAsync', () => {
+        async function updateAsync(error: Error): Promise<{ thrown: unknown; timesChanged: number }> {
+            const service = new PlaylistService(
+                {} as any,
+                {} as any,
+                { createDefault: () => undefined } as any,
+                { ensurePlaylistsParentFolderExists: () => {}, updatePlaylistAsync: () => Promise.reject(error) } as any,
+                {} as any,
+                {} as any,
+                {} as any,
+                {} as any,
+                {} as any,
+                { error: () => {} } as any,
+                {} as any,
+                {} as any,
+                {} as any,
+            );
+            let timesChanged: number = 0;
+            service.playlistsChanged$.subscribe(() => timesChanged++);
+            const thrown: unknown = await service
+                .updatePlaylistDetailsAsync(new PlaylistModel('Rock', '', '/Rock.m3u', '', false), 'Jazz', '')
+                .catch((e: unknown) => e);
+
+            return { thrown, timesChanged };
+        }
+
+        it('should tell that a name exists already', async () => {
+            expect((await updateAsync(new PlaylistNameTakenError('Jazz'))).thrown).toBeInstanceOf(PlaylistNameTakenError);
+        });
+
+        it('should refresh the playlists after a failure, because one can be renamed already', async () => {
+            const result = await updateAsync(new Error('No access to the cover'));
+
+            expect(result.thrown).toEqual(new Error('No access to the cover'));
+            expect(result.timesChanged).toBe(1);
+        });
+    });
 });
 
 // describe('PlaylistService', () => {

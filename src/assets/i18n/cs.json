@@ -237,6 +237,7 @@
     "edit-playlist": "Upravit seznam skladeb",
     "create-playlist": "Vytvořit seznam skladeb",
     "playlist-name": "Název seznamu skladeb",
+    "playlist-name-already-exists": "A playlist named '{{playlistName}}' already exists in this folder. Nothing was changed.",
     "change-image": "Změnit obrázek",
     "remove-image": "Odebrat obrázek",
     "choose-image": "Vybrat obrázek",

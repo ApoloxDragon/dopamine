@@ -237,6 +237,7 @@
     "edit-playlist": "Edytuj listę odtwarzania",
     "create-playlist": "Utwórz listę odtwarzania",
     "playlist-name": "Nazwa listy odtwarzania",
+    "playlist-name-already-exists": "A playlist named '{{playlistName}}' already exists in this folder. Nothing was changed.",
     "change-image": "Zmień obraz",
     "remove-image": "Usuń obraz",
     "choose-image": "wybierz obraz",

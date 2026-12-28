@@ -8,6 +8,7 @@ import { PlaylistFolderModel } from '../playlist-folder/playlist-folder-model';
 import { PlaylistImagePath } from './playlist-image-path';
 import { PlaylistModel } from './playlist-model';
 import { PlaylistModelFactory } from './playlist-model-factory';
+import { PlaylistName } from './playlist-name';
 import { FileAccessBase } from '../../common/io/file-access.base';
 import { CollectionUtils } from '../../common/utils/collections-utils';
 import { FileValidator } from '../../common/validation/file-validator';
@@ -134,6 +135,8 @@ export class PlaylistFileManager {
 
     public createPlaylist(playlistFolder: PlaylistFolderModel, playlistName: string): PlaylistModel {
         const fileName: string = this.getFileNameWithoutExtension(playlistName);
+        PlaylistName.ensureNotTaken(this.fileAccess, playlistFolder.path, fileName);
+
         const playlistPath: string = this.fileAccess.combinePath([playlistFolder.path, `${fileName}${FileFormats.m3u}`]);
         const newPlaylist: PlaylistModel = this.playlistModelFactory.create(this._playlistsParentFolderPath, playlistPath, '', false);
         this.fileAccess.createFile(playlistPath);
@@ -168,8 +171,13 @@ export class PlaylistFileManager {
     }
 
     private updatePlaylistPath(playlist: PlaylistModel, newName: string): string {
-        const newPlaylistPath: string = this.fileAccess.changeFileName(playlist.path, this.getFileNameWithoutExtension(newName));
-        this.fileAccess.renameFileOrDirectory(playlist.path, newPlaylistPath);
+        const fileName: string = this.getFileNameWithoutExtension(newName);
+        const newPlaylistPath: string = this.fileAccess.changeFileName(playlist.path, fileName);
+
+        if (newPlaylistPath !== playlist.path) {
+            PlaylistName.ensureNotTaken(this.fileAccess, this.fileAccess.getDirectoryPath(playlist.path), fileName, playlist.path);
+            this.fileAccess.renameFileOrDirectory(playlist.path, newPlaylistPath);
+        }
 
         return newPlaylistPath;
     }

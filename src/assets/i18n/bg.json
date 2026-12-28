@@ -237,6 +237,7 @@
     "edit-playlist": "Редактирай плейлист",
     "create-playlist": "Създай плейлист",
     "playlist-name": "Име на плейлиста",
+    "playlist-name-already-exists": "A playlist named '{{playlistName}}' already exists in this folder. Nothing was changed.",
     "change-image": "Промяна на изображението",
     "remove-image": "Премахване на изображението",
     "choose-image": "Избор на изображение",

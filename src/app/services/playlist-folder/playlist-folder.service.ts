@@ -60,6 +60,12 @@ export class PlaylistFolderService implements PlaylistFolderServiceBase {
     public renamePlaylistFolder(playlistFolder: PlaylistFolderModel, newName: string): void {
         const sanitizedPlaylistFolderName: string = this.textSanitizer.sanitize(newName);
         const newPlaylistFolderPath: string = this.fileAccess.changeFolderName(playlistFolder.path, sanitizedPlaylistFolderName);
+
+        // Renaming to the name of an empty folder replaces that folder.
+        if (this.fileAccess.isPathTaken(newPlaylistFolderPath, playlistFolder.path)) {
+            throw new Error(`Playlist folder '${newPlaylistFolderPath}' already exists`);
+        }
+
         this.fileAccess.renameFileOrDirectory(playlistFolder.path, newPlaylistFolderPath);
 
         this.playlistFoldersChanged.next();

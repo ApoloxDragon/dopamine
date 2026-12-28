@@ -14,6 +14,7 @@ import { PlaylistDecoder } from './playlist-decoder';
 import { PlaylistEntry } from './playlist-entry';
 import { PlaylistFileManager } from './playlist-file-manager';
 import { PlaylistModel } from './playlist-model';
+import { PlaylistNameTakenError } from './playlist-name';
 import { PlaylistServiceBase } from './playlist.service.base';
 import { TrackServiceBase } from '../track/track.service.base';
 import { FileAccessBase } from '../../common/io/file-access.base';
@@ -261,15 +262,22 @@ export class PlaylistService implements PlaylistServiceBase {
         try {
             if (playlist.isDefault) {
                 playlist = this.playlistFileManager.createPlaylist(this.activePlaylistFolder, newName);
+                newName = playlist.name;
                 this.logger.info(`Created new playlist '${playlist.path}'`, 'PlaylistService', 'updatePlaylistDetailsAsync');
             }
 
             await this.playlistFileManager.updatePlaylistAsync(playlist, newName, newImagePath);
-
-            this.playlistsChanged.next();
         } catch (e: unknown) {
             this.logger.error(e, 'Could not update playlist details', 'PlaylistService', 'updatePlaylistDetailsAsync');
+
+            if (e instanceof PlaylistNameTakenError) {
+                throw e;
+            }
+
             throw new Error(e instanceof Error ? e.message : 'Unknown error');
+        } finally {
+            // Also after a failure: the playlist can be created or renamed already, when only its cover could not be copied.
+            this.playlistsChanged.next();
         }
     }
 

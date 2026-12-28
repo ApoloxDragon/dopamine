@@ -4,7 +4,7 @@ import * as path from 'path';
 import { Subject } from 'rxjs';
 import { MatDialogRef } from '@angular/material/dialog';
 import { EditSmartPlaylistDialogComponent } from './edit-smart-playlist-dialog.component';
-import { IMock, Mock } from 'typemoq';
+import { IMock, It, Mock } from 'typemoq';
 import { TranslatorServiceBase } from '../../../../services/translator/translator.service.base';
 import { PlaylistServiceBase } from '../../../../services/playlist/playlist.service.base';
 import { FileAccessBase } from '../../../../common/io/file-access.base';
@@ -16,6 +16,7 @@ import { GuidFactory } from '../../../../common/guid.factory';
 import { Constants } from '../../../../common/application/constants';
 import { DateTime } from '../../../../common/date-time';
 import { FileAccess } from '../../../../common/io/file-access';
+import { DialogServiceBase } from '../../../../services/dialog/dialog.service.base';
 import { PlaylistModel } from '../../../../services/playlist/playlist-model';
 
 describe('EditSmartPlaylistDialogComponent', () => {
@@ -53,6 +54,7 @@ describe('EditSmartPlaylistDialogComponent', () => {
             smartPlaylistParserMock.object,
             desktopMock.object,
             guidFactoryMock.object,
+            Mock.ofType<DialogServiceBase>().object,
         );
     });
 
@@ -79,8 +81,13 @@ describe('EditSmartPlaylistDialogComponent', () => {
         let root: string;
         let folder: string;
         let fileAccess: FileAccess;
+        let errors: string[];
 
         beforeEach(() => {
+            errors = [];
+            translatorServiceMock
+                .setup((x) => x.getAsync('playlist-name-already-exists', It.isAny()))
+                .returns((_: any, parameters: any) => Promise.resolve(`exists: ${parameters.playlistName}`));
             root = fs.mkdtempSync(path.join(os.tmpdir(), 'dopamine-smart-playlist-'));
             folder = path.join(root, 'Folder');
             fs.mkdirSync(folder);
@@ -93,9 +100,13 @@ describe('EditSmartPlaylistDialogComponent', () => {
             fs.rmSync(root, { recursive: true, force: true });
         });
 
-        async function saveAsync(newName: string, imagePath: string = Constants.emptyImage, activeFolder: string = folder): Promise<void> {
+        async function saveAsync(
+            newName: string,
+            imagePath: string = Constants.emptyImage,
+            activeFolder: string = folder,
+            playlist: PlaylistModel = new PlaylistModel('Rock', 'Folder', path.join(folder, 'Rock.dspl'), imagePath, true),
+        ): Promise<void> {
             const closed: Subject<boolean> = new Subject();
-            const playlist: PlaylistModel = new PlaylistModel('Rock', 'Folder', path.join(folder, 'Rock.dspl'), imagePath, true);
             const dialog = new EditSmartPlaylistDialogComponent(
                 { playlist } as any,
                 { afterClosed: () => closed } as any,
@@ -108,9 +119,10 @@ describe('EditSmartPlaylistDialogComponent', () => {
                 fileAccess,
                 new TextSanitizer(),
                 loggerMock.object,
-                { parse: () => ({ match: 'all', rules: [], limit: undefined }) } as any,
+                { parse: () => ({ name: 'Rock', match: 'all', rules: [], limit: undefined }) } as any,
                 desktopMock.object,
                 { create: () => newGuid } as any,
+                { showErrorDialog: (text: string) => errors.push(text) } as any,
             );
             dialog.ngOnInit();
             dialog.playlistName = newName;
@@ -158,6 +170,40 @@ describe('EditSmartPlaylistDialogComponent', () => {
 
             expect(deleteSpy).not.toHaveBeenCalled();
             expect(names()).toEqual(['ROCK.dspl']);
+        });
+
+        it.each(['Jazz', 'jazz', 'Normal', 'Ja?zz'])('should refuse the name of another playlist (%s), and touch nothing', async (name) => {
+            const image: string = path.join(folder, `Rock-${guid}-.png`);
+            fs.writeFileSync(image, 'cover');
+            fs.writeFileSync(path.join(folder, 'Jazz.dspl'), 'jazz rules');
+            fs.writeFileSync(path.join(folder, 'Normal.m3u'), 'songs');
+
+            await saveAsync(name, image);
+
+            expect(names()).toEqual(['Jazz.dspl', 'Normal.m3u', `Rock-${guid}-.png`, 'Rock.dspl']);
+            expect(fs.readFileSync(path.join(folder, 'Jazz.dspl'), 'utf8')).toBe('jazz rules');
+            expect(fs.readFileSync(path.join(folder, 'Rock.dspl'), 'utf8')).toBe('old rules');
+            expect(errors).toEqual([`exists: ${name.replace('?', '')}`]);
+        });
+
+        it('should refuse to create a playlist with an existing name', async () => {
+            await saveAsync('Rock', Constants.emptyImage, folder, new PlaylistModel('', '', '', Constants.emptyImage, false));
+
+            expect(names()).toEqual(['Rock.dspl']);
+            expect(fs.readFileSync(path.join(folder, 'Rock.dspl'), 'utf8')).toBe('old rules');
+            expect(errors).toEqual(['exists: Rock']);
+        });
+
+        it('should save a copy, which still has the name of the original in it, to its own file', async () => {
+            const copy: string = path.join(folder, 'Copy.dspl');
+            fs.writeFileSync(copy, 'copied rules');
+
+            await saveAsync('Rock', Constants.emptyImage, folder, new PlaylistModel('Copy', 'Folder', copy, Constants.emptyImage, true));
+
+            expect(names()).toEqual(['Copy.dspl', 'Rock.dspl']);
+            expect(fs.readFileSync(copy, 'utf8')).toContain('<smartplaylist>');
+            expect(fs.readFileSync(path.join(folder, 'Rock.dspl'), 'utf8')).toBe('old rules');
+            expect(errors).toEqual([]);
         });
 
         it('should keep the playlist when no character of the new name can be used', async () => {

@@ -150,6 +150,30 @@ export class FileAccess implements FileAccessBase {
         return fs.existsSync(pathToCheck);
     }
 
+    /**
+     * Whether a file or folder other than currentPath has this path already, so that renaming to it would overwrite something.
+     * Names that differ only in case or in Unicode form count as the same, because they are one file on Windows and Mac.
+     */
+    public isPathTaken(newPath: string, currentPath?: string): boolean {
+        const directoryPath: string = path.dirname(newPath);
+
+        if (!fs.existsSync(directoryPath)) {
+            return false;
+        }
+
+        const comparable = (name: string): string => name.normalize('NFC').toLowerCase();
+        const newName: string = comparable(path.basename(newPath));
+        const currentName: string | undefined =
+            currentPath != undefined && path.dirname(currentPath) === directoryPath ? path.basename(currentPath) : undefined;
+
+        if (fs.readdirSync(directoryPath).some((x) => x !== currentName && comparable(x) === newName)) {
+            return true;
+        }
+
+        // The disk can see more names as equal than we do.
+        return (currentName == undefined || comparable(currentName) !== newName) && fs.existsSync(newPath);
+    }
+
     public async pathExistsAsync(pathToCheck: string): Promise<boolean> {
         return await fs.pathExists(pathToCheck);
     }
