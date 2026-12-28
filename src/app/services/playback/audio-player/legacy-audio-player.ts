@@ -176,12 +176,7 @@ export class LegacyAudioPlayer implements IAudioPlayer {
                 // pause() was called while the track was decoding.
                 this._audio.onended = () => this._playbackFinished.next();
 
-                if (this.shouldPauseAfterStarting) {
-                    await this.skipToSecondsAsync(this.skipSecondsAfterStarting);
-                    this.shouldPauseAfterStarting = false;
-                    this.skipSecondsAfterStarting = 0;
-                }
-
+                await this.goToStartPositionAsync();
                 return;
             }
 
@@ -198,11 +193,7 @@ export class LegacyAudioPlayer implements IAudioPlayer {
                 this.pause();
             }
 
-            if (this.shouldPauseAfterStarting || this.skipSecondsAfterStarting > 0) {
-                await this.skipToSecondsAsync(this.skipSecondsAfterStarting);
-                this.shouldPauseAfterStarting = false;
-                this.skipSecondsAfterStarting = 0;
-            }
+            await this.goToStartPositionAsync();
         } catch (e: unknown) {
             if (playRequestId !== this._playRequestId) {
                 // play() was aborted because a newer track was requested (it may still be decoding), or playback was stopped,
@@ -214,12 +205,7 @@ export class LegacyAudioPlayer implements IAudioPlayer {
                 // play() was aborted because pause() was called while the track was starting.
                 this._audio.onended = () => this._playbackFinished.next();
 
-                if (this.shouldPauseAfterStarting) {
-                    await this.skipToSecondsAsync(this.skipSecondsAfterStarting);
-                    this.shouldPauseAfterStarting = false;
-                    this.skipSecondsAfterStarting = 0;
-                }
-
+                await this.goToStartPositionAsync();
                 return;
             }
 
@@ -238,6 +224,8 @@ export class LegacyAudioPlayer implements IAudioPlayer {
         // Synthesizing MIDI takes seconds. Waiting for it would keep the application on the loading screen.
         if (/\.midi?$/i.test(track.path)) {
             void this.loadAndPlayAsync(track);
+            // So that it is never started, not even for a moment, when the synthesis is done.
+            this._isPaused = true;
             return;
         }
 
@@ -406,13 +394,17 @@ export class LegacyAudioPlayer implements IAudioPlayer {
     }
 
     private async finishStartingCueTrackAsync(): Promise<void> {
+        await this.goToStartPositionAsync();
+        this.startCueEndCheck();
+    }
+
+    /** The position of a restored track, or the one that was asked for while the track was loading. */
+    private async goToStartPositionAsync(): Promise<void> {
         if (this.shouldPauseAfterStarting || this.skipSecondsAfterStarting > 0) {
             await this.skipToSecondsAsync(this.skipSecondsAfterStarting);
             this.shouldPauseAfterStarting = false;
             this.skipSecondsAfterStarting = 0;
         }
-
-        this.startCueEndCheck();
     }
 
     /**

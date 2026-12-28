@@ -26,6 +26,7 @@ export class CueAwareAudioPlayer implements IAudioPlayer {
     private _playbackRate: number | undefined;
     private _preservesPitch: boolean | undefined;
     private _audioOutputDeviceId: string | undefined;
+    private _fadeLevel: number | undefined;
 
     public constructor(
         private mainPlayer: IAudioPlayer,
@@ -122,6 +123,7 @@ export class CueAwareAudioPlayer implements IAudioPlayer {
 
     /** Applies to every player, so the next one to play starts at the right level too. */
     public setFadeLevel(level: number): void {
+        this._fadeLevel = level;
         this.forEachPlayer((p) => p.setFadeLevel(level));
     }
 
@@ -161,6 +163,11 @@ export class CueAwareAudioPlayer implements IAudioPlayer {
 
             if (this._preservesPitch != undefined) {
                 cuePlayer.setPreservesPitch(this._preservesPitch);
+            }
+
+            if (this._fadeLevel != undefined) {
+                // At startup, the restored song must not be heard before it pauses.
+                cuePlayer.setFadeLevel(this._fadeLevel);
             }
 
             if (this._audioOutputDeviceId != undefined) {

@@ -328,4 +328,17 @@ describe('LegacyAudioPlayer with CUE tracks', () => {
         await next;
         expect([failed, current().src, current().paused]).toEqual([[], 'blob:b', false]);
     });
+
+    it('should keep a seek when a song is paused while it is still decoding', async () => {
+        let decoded: (url: string) => void = () => {};
+        jest.spyOn(DecodedAudioSource, 'resolveAsync').mockReturnValue(new Promise((resolve) => (decoded = resolve)));
+        const playing: Promise<void> = player.playAsync(normal('/music/b.flac'));
+        await player.skipToSecondsAsync(60);
+        player.pause();
+
+        decoded('blob:b');
+        await playing;
+
+        expect([current().src, current().currentTime, current().paused]).toEqual(['blob:b', 60, true]);
+    });
 });

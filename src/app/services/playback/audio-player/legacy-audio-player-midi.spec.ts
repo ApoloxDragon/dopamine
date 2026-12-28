@@ -20,5 +20,7 @@ describe('LegacyAudioPlayer with MIDI', () => {
 
         // Act, Assert: this would time out if it waited for the synthesis, which never completes here
         await expect(player.startPausedAsync({ path: '/music/song.mid' } as TrackModel, 10)).resolves.toBeUndefined();
+        // Otherwise the song is started, and heard for a moment, when the synthesis is done
+        expect(player.isPaused).toBe(true);
     });
 });

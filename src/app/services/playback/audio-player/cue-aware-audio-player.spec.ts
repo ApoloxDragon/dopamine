@@ -178,6 +178,13 @@ describe('CueAwareAudioPlayer', () => {
         expect(cuePlayer.calls.slice(0, 3)).toEqual(['volume 0.5 0.8', 'rate 1.25', 'device device-1']);
     });
 
+    it('should start the CUE player silently when it is created for a song that is restored paused', async () => {
+        router.setFadeLevel(0);
+        await router.startPausedAsync(cue, 12);
+
+        expect(cuePlayer.calls).toEqual(['fadeLevel 0', 'startPaused /m/album.flac|2 12']);
+    });
+
     it('should apply volume to both players once the CUE player exists', async () => {
         await router.playAsync(cue);
         router.setVolume(0.3);
