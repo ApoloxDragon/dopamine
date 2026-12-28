@@ -1,5 +1,7 @@
 # Working on this fork (ApoloxDragon/dopamine)
 
+**Both apps (Dopamine and the Flick fork), history, decisions and open work: `docs/HANDOFF.md`.**
+
 **Read `docs/SESSION-NOTES.md` first** (current state, known traps, commands and their times) and update it when you learn
 something that cost time to find out.
 
@@ -45,4 +47,5 @@ A UserPromptSubmit hook (`scripts/dev/effort-check.js`) flags these. If it fires
 - Use the tools in `scripts/dev` (listed in `docs/dependency-upgrade-plan.md`) instead of doing the same steps by hand. If a repeated task has no tool yet, write one.
 - Don't read large files whole: search them, or read the part you need. Keep command output short (`tail`, `grep`, quiet flags).
 - Keep replies short. Only send files for major releases, or when asked.
-- No subagents unless the owner asks.
+- Subagents (owner's wish, 2026-12-28): fine for separate pieces of work from `docs/HANDOFF.md`, with the agents in
+  `.claude/agents`. Small things stay in the session, and each agent costs usage: say how many before starting them.

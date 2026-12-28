@@ -5,6 +5,8 @@ What a new session needs to know without finding it out again. Facts that took t
 
 ## Where things are
 
+- History, decisions, the Flick fork and open work in pieces: `HANDOFF.md`.
+- **Official Dopamine 3.1.0 has a `migration15` of its own. Ours (CUE) is on users' computers: theirs must become 19.** `HANDOFF.md`, D1.
 - **3.4.0-apolox is released** (2026-12-22; official Dopamine up to 4cb094f5; 3.3.4's changes are part of it). Its published deb
   passes the smoke test. **3.4.1** is being collected on `apolox-dev` (official
   Dopamine up to 1fb6d52f, its 3.0.14).
