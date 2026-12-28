@@ -55,6 +55,8 @@ What a new session needs to know without finding it out again. Facts that took t
 - **`music-metadata` is ES-module only:** tests that really read files run with `npm run test:esm`, under plain jest they fail.
 - **Release builds run the tests with `apoloxChannel=release`:** a test must not assume a dev build. Check with
   `npm pkg set apoloxChannel=release`, run the tests, set it back to `dev`.
+- **Installer tests (`scripts/tests/installer.test.sh`, 156 checks, about 4 minutes) must run as a normal user, not root** (the scripts refuse root, so
+  uninstall and menu tests are skipped), and on a quiet machine: a screen timing check failed once while a build ran at the same time.
 - **There is no ARM Mac (Apple chip) build since 3.4.1:** GitHub had no free ARM Mac runner on 2026-12-28 (`macos-15` and `macos-26`,
   four release tries, a 15 minute wait each). Apple Silicon runs the Intel build. See the comment in `release.yml` to bring it back.
 - **A release stops when one platform's build does.** "The job was not acquired by Runner" (ARM Macs are scarce) is not our fault:
