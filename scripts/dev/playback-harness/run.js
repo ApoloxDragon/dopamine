@@ -26,10 +26,11 @@ async function main() {
         format: 'iife',
         target: 'es2020',
         logLevel: 'error',
-        // The Electron renderer has Node's Buffer; a plain page does not. The players never use it (only Constants does).
-        banner: { js: 'window.Buffer = window.Buffer || { from: () => new Uint8Array(0) };' },
+        // The Electron renderer has Node's Buffer; a plain page does not.
+        inject: [path.join(__dirname, 'buffer-shim.js')],
         tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
         plugins: [
+            require('./node-stubs.js')(),
             {
                 name: 'stub-angular',
                 setup(build) {
