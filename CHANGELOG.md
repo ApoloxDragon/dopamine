@@ -21,6 +21,13 @@ The newest fixes from official Dopamine. ApoloxDragon's fork of Dopamine, based 
 
 ### Fixed
 
+- **Important:** deleting a playlist folder deleted everything in it, also songs and other files of yours. Now only the playlists go,
+  and Dopamine tells you when the folder stays because something else is in it.
+- Deleting or changing a playlist could delete a picture of yours that starts with the playlist's name, or another playlist's cover.
+- Giving a playlist or playlist folder a name that is already in use replaced the other one. Now Dopamine says the name is taken.
+- Deleting an album that is one file with a CUE sheet in the Folders page looked like deleting one song, but the whole album went.
+  Dopamine doesn't delete those files any more.
+- Changing a playlist while a drive or server is off no longer removes the songs that can't be found at that moment.
 - With crossfade on, the music could stop for good after the last song of a list, even when it should repeat or play on.
 - With crossfade on: the music goes on when the next song can't be opened (for example on a server that is asleep), pausing or
   stopping halfway no longer mixes up songs, and going back in a song keeps you in that song.
