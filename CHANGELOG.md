@@ -16,10 +16,16 @@ The newest fixes from official Dopamine. ApoloxDragon's fork of Dopamine, based 
 
 - Two outside parts with known security problems are gone from Dopamine. One was only used to read lyrics pages, which the app
   now does by itself, and the other wasn't used at all.
+- Song lookups on Last.fm and cover downloads always use an encrypted connection. ChartLyrics is gone as a source of lyrics, because
+  it can't be reached safely. Lyrics still come from LRCLIB and AZLyrics.
 
 ### Fixed
 
 - With crossfade on, the music could stop for good after the last song of a list, even when it should repeat or play on.
+- With crossfade on: the music goes on when the next song can't be opened (for example on a server that is asleep), pausing or
+  stopping halfway no longer mixes up songs, and going back in a song keeps you in that song.
+- The sleep timer really stops the music, also when a song ends while it is fading out.
+- Dopamine no longer waits forever for Last.fm, and no longer writes its own access keys to the log when a lookup fails.
 - Gapless playback and crossfade can no longer be switched on together: only crossfade worked then. If you had both on,
   crossfade stays on.
 - The side panels can't be made too narrow or too wide any more, and their titles are cut off neatly when there is little room.

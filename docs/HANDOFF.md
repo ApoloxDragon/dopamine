@@ -140,12 +140,12 @@ origin/apolox-dev upstream/master`).
 - Good split: read-only scouts for (a) database and indexing, (b) playback and queue, (c) interface and texts, each reporting what
   clashes with ours; then **one** agent or the lead does the merge.
 
-**D2. Crossfade: next song can't be opened (H, small).** `CrossfadeAudioPlayer.beginCrossfadeAsync` leaves `_isCrossfading` true when
-`play()` fails, so the end of the current song is ignored and the music stops without a word. Check first whether D1 brings a fix.
-Test in `crossfade-audio-player.spec.ts`.
+**D2. Playback leftovers (H, with D1).** The crossfade and http pieces are done (3.4.1). Still open: queue, shuffle or repeat changes
+after the next song was preloaded still crossfade into the old choice, and "stop after this song" plays a few seconds of the next
+(official's `preloadNext(undefined)` helps with both); the same stale preload in gapless; a song ending during a pause's fade-out
+loses the pause.
 
-**D3. Encrypted lookups (M).** ChartLyrics and part of the Last.fm lookups use plain `http`. Use `https`, or drop ChartLyrics if it
-has none.
+**D3. Limits on downloads (M).** Cover downloads have no time, size or status check; ListenBrainz has no time limit.
 
 **D4. Jellyfin (H, not decided).** Browse and stream, "Continue on this PC", being controlled from the phone. `feature-ideas.md`, 3.4.
 
