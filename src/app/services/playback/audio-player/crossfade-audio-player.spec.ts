@@ -312,6 +312,104 @@ describe('CrossfadeAudioPlayer', () => {
             expect(first.play).not.toHaveBeenCalled();
         });
 
+        it('should not crossfade from the last song into what was preloaded for the song before it', async () => {
+            player.preloadNext(next);
+            await player.playAsync(track('/music/last.flac'));
+            first.currentTime = first.duration - 1;
+            await jest.advanceTimersByTimeAsync(20000);
+
+            expect(second.play).not.toHaveBeenCalled();
+            first.onended?.();
+            expect([finished, started]).toEqual([1, []]);
+        });
+
+        it('should report the end of a next song that is shorter than the crossfade, once', async () => {
+            await startCrossfade();
+            second.ended = true;
+            second.onended?.();
+            expect(finished).toBe(0);
+            await jest.advanceTimersByTimeAsync(20000);
+
+            expect([finished, started]).toEqual([1, [next]]);
+        });
+
+        it.each(['stop', 'playAsync'])('should not report that end when %s comes as an answer to the new song', async (what) => {
+            player.playingPreloadedTrack$.subscribe(() => {
+                if (what === 'stop') {
+                    player.stop();
+                } else {
+                    void player.playAsync(track('/music/a.flac'));
+                }
+            });
+            await startCrossfade();
+            second.ended = true;
+            await jest.advanceTimersByTimeAsync(5000);
+
+            expect([finished, started]).toEqual([0, [next]]);
+            expect(jest.getTimerCount()).toBe(what === 'stop' ? 0 : 1);
+        });
+
+        it.each(['while the next song starts', 'during the fade'])(
+            'should stay with the current song when seeking back %s, and crossfade at its end',
+            async (when) => {
+                const pending = when === 'during the fade' ? undefined : pendingPlay(second);
+                await startCrossfade();
+                const [currentGain, nextGain] = gains.slice(-2);
+                second.pause.mockClear();
+
+                await player.skipToSecondsAsync(10);
+                pending?.resolve();
+                await jest.advanceTimersByTimeAsync(20000);
+
+                expect([finished, started, first.currentTime]).toEqual([0, [], 10]);
+                expect(second.pause).toHaveBeenCalled();
+                expect([currentGain.value, currentGain.scheduled, nextGain.value]).toEqual([1, 0, 0]);
+
+                first.currentTime = first.duration - 1;
+                await jest.advanceTimersByTimeAsync(5500);
+                expect(started).toEqual([next]);
+            },
+        );
+
+        it.each([false, true])(
+            'should play again when seeking back after the current song ended in the fade (paused: %p)',
+            async (paused) => {
+                await startCrossfade();
+                first.ended = true;
+                first.play.mockClear();
+
+                if (paused) {
+                    player.pause();
+                }
+                await player.skipToSecondsAsync(10);
+                await jest.advanceTimersByTimeAsync(20000);
+
+                expect(first.play).toHaveBeenCalledTimes(paused ? 0 : 1);
+                expect(started).toEqual([]);
+            },
+        );
+
+        it('should go on with the next song when seeking to the end after the current one ended', async () => {
+            await startCrossfade();
+            first.ended = true;
+            first.play.mockClear();
+
+            await player.skipToSecondsAsync(first.duration);
+            await jest.advanceTimersByTimeAsync(5000);
+
+            expect(first.play).not.toHaveBeenCalled();
+            expect([finished, started]).toEqual([0, [next]]);
+        });
+
+        it('should wait when paused twice during the fade', async () => {
+            await startCrossfade();
+            player.pause();
+            player.pause();
+            await jest.advanceTimersByTimeAsync(20000);
+
+            expect([finished, started]).toEqual([0, []]);
+        });
+
         it('should not start the next song while paused close to the end', async () => {
             player.preloadNext(next);
             first.currentTime = first.duration - 1;

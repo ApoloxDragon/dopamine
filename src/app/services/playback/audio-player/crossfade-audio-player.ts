@@ -132,6 +132,8 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
         const path = PathUtils.createPlayableAudioFilePath(track.path);
         this._currentAudio.src = path;
         this._isPaused = false;
+        // It belonged to the previous track. Without a next one (last song, repeat one) nothing would replace it.
+        this._preloadedTrack = undefined;
 
         try {
             await this._audioContext.resume();
@@ -241,9 +243,31 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
         this._nextAudio.playbackRate = rate;
     }
 
-    // eslint-disable-next-line @typescript-eslint/require-await
     public async skipToSecondsAsync(seconds: number): Promise<void> {
+        const hasEnded: boolean = this._currentAudio.ended;
+
+        if (this._isCrossfading && hasEnded && seconds >= this._currentAudio.duration) {
+            // Nothing is left of the current track: the next one just goes on.
+            return;
+        }
+
+        const isInCrossfade: boolean = this._isStartingNext || this._isCrossfading;
+
+        if (isInCrossfade) {
+            // The user wants to hear the current track. The watcher starts the crossfade again when it is time.
+            this.cancelCrossfade();
+            this.startCrossfadeWatcher();
+        }
+
         this._currentAudio.currentTime = seconds;
+
+        if (isInCrossfade && hasEnded && !this._isPaused) {
+            try {
+                await this._currentAudio.play();
+            } catch (e) {
+                this.logger.error(e, 'Failed to go on with the current track', 'CrossfadeAudioPlayer', 'skipToSecondsAsync');
+            }
+        }
     }
 
     public preloadNext(track: TrackModel): void {
@@ -367,10 +391,17 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
         this._preloadedTrack = undefined;
         this._isCrossfading = false;
 
+        // Before telling the others: they may stop playback at once, which must also stop the watcher.
+        this.startCrossfadeWatcher();
+        const playRequestId: number = this._playRequestId;
+
         if (finishedTrack) {
             this._playingPreloadedTrack.next(finishedTrack);
         }
 
-        this.startCrossfadeWatcher();
+        if (this._currentAudio.ended && playRequestId === this._playRequestId) {
+            // The track is shorter than the crossfade: it ended while it was still fading in.
+            this._playbackFinished.next();
+        }
     }
 }
