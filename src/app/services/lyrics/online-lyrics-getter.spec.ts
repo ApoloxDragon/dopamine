@@ -6,7 +6,6 @@ import { OnlineLyricsGetter } from './online-lyrics-getter';
 import { IMock, It, Mock, Times } from 'typemoq';
 import { Lyrics } from '../../common/api/lyrics/lyrics';
 import { Logger } from '../../common/logger';
-import { ChartLyricsApi } from '../../common/api/lyrics/chart-lyrics.api';
 import { AZLyricsApi } from '../../common/api/lyrics/a-z-lyrics.api';
 import { LrcLibApi } from '../../common/api/lyrics/lrclib.api';
 import { LrcLyricsGetter } from './lrc-lyrics-getter';
@@ -14,7 +13,6 @@ import { FileAccessBase } from '../../common/io/file-access.base';
 
 describe('OnlineLyricsGetter', () => {
     let lrcLibApiMock: IMock<LrcLibApi>;
-    let chartLyricsApiMock: IMock<ChartLyricsApi>;
     let azLyricsApiMock: IMock<AZLyricsApi>;
     let fileAccessMock: IMock<FileAccessBase>;
     let lrcLyricsGetter: LrcLyricsGetter;
@@ -22,7 +20,6 @@ describe('OnlineLyricsGetter', () => {
 
     beforeEach(() => {
         lrcLibApiMock = Mock.ofType<LrcLibApi>();
-        chartLyricsApiMock = Mock.ofType<ChartLyricsApi>();
         azLyricsApiMock = Mock.ofType<AZLyricsApi>();
         fileAccessMock = Mock.ofType<FileAccessBase>();
         fileAccessMock.setup((x) => x.getPathWithoutExtension(It.isAny())).returns((p: string) => p.replace(/\.[^.]+$/, ''));
@@ -38,7 +35,6 @@ describe('OnlineLyricsGetter', () => {
     function createInstance(): OnlineLyricsGetter {
         return new OnlineLyricsGetter(
             lrcLibApiMock.object,
-            chartLyricsApiMock.object,
             azLyricsApiMock.object,
             lrcLyricsGetter,
             fileAccessMock.object,
@@ -60,14 +56,12 @@ describe('OnlineLyricsGetter', () => {
         it('should return empty lyrics if track has no artist and title', async () => {
             // Arrange
             const track: TrackModel = MockCreator.createTrackModel('path', '', '');
-            const lyrics: Lyrics = new Lyrics('ChartLyrics source', 'ChartLyrics text');
             const instance: OnlineLyricsGetter = createInstance();
 
             // Act
             const lyricsModel: LyricsModel = await instance.getLyricsAsync(track);
 
             // Assert
-            chartLyricsApiMock.verify((x) => x.getLyricsAsync(It.isAny(), It.isAny()), Times.never());
             azLyricsApiMock.verify((x) => x.getLyricsAsync(It.isAny(), It.isAny()), Times.never());
             expect(lyricsModel.track).toEqual(track);
             expect(lyricsModel.sourceName).toEqual('');
@@ -92,32 +86,9 @@ describe('OnlineLyricsGetter', () => {
             expect(lyricsModel.plainText).toEqual('AZLyrics text');
         });
 
-        it('should return lyrics from ChartLyrics if no lyrics from AZLyrics are available', async () => {
-            // Arrange
-            const track: TrackModel = MockCreator.createTrackModel('path', 'title', 'artists');
-            const lyrics: Lyrics = new Lyrics('ChartLyrics source', 'ChartLyrics text');
-            azLyricsApiMock
-                .setup((x) => x.getLyricsAsync(track.rawFirstArtist, track.rawTitle))
-                .returns(() => Promise.resolve(Lyrics.empty()));
-            chartLyricsApiMock.setup((x) => x.getLyricsAsync(track.rawFirstArtist, track.rawTitle)).returns(() => Promise.resolve(lyrics));
-            const instance: OnlineLyricsGetter = createInstance();
-
-            // Act
-            const lyricsModel: LyricsModel = await instance.getLyricsAsync(track);
-
-            // Assert
-            expect(lyricsModel.track).toEqual(track);
-            expect(lyricsModel.sourceName).toEqual('ChartLyrics source');
-            expect(lyricsModel.sourceType).toEqual(LyricsSourceType.online);
-            expect(lyricsModel.plainText).toEqual('ChartLyrics text');
-        });
-
         it('should return empty lyrics if no online lyrics are availalble', async () => {
             // Arrange
             const track: TrackModel = MockCreator.createTrackModel('path', 'title', 'artists');
-            chartLyricsApiMock
-                .setup((x) => x.getLyricsAsync(track.rawFirstArtist, track.rawTitle))
-                .returns(() => Promise.resolve(Lyrics.empty()));
             azLyricsApiMock
                 .setup((x) => x.getLyricsAsync(track.rawFirstArtist, track.rawTitle))
                 .returns(() => Promise.resolve(Lyrics.empty()));
@@ -129,6 +100,25 @@ describe('OnlineLyricsGetter', () => {
             // Assert
             expect(lyricsModel.track).toEqual(track);
             expect(lyricsModel.sourceName).toEqual('');
+            expect(lyricsModel.sourceType).toEqual(LyricsSourceType.none);
+            expect(lyricsModel.plainText).toEqual('');
+        });
+
+        it('should return empty lyrics, without an error for the user, if every source fails', async () => {
+            // Arrange
+            const track: TrackModel = MockCreator.createTrackModel('path', 'title', 'artists');
+            azLyricsApiMock
+                .setup((x) => x.getLyricsAsync(track.rawFirstArtist, track.rawTitle))
+                .returns(() => Promise.reject(new Error('offline')));
+            lrcLibApiMock.reset();
+            lrcLibApiMock
+                .setup((x) => x.getLyricsAsync(It.isAny(), It.isAny(), It.isAny(), It.isAny()))
+                .returns(() => Promise.reject(new Error('offline')));
+
+            // Act
+            const lyricsModel: LyricsModel = await createInstance().getLyricsAsync(track);
+
+            // Assert
             expect(lyricsModel.sourceType).toEqual(LyricsSourceType.none);
             expect(lyricsModel.plainText).toEqual('');
         });

@@ -13,7 +13,7 @@ import { DateTime } from '../../date-time';
 import { LastfmAlbum } from './lastfm-album';
 import { LastfmArtist } from './lastfm-artist';
 import { LastfmBiography } from './lastfm-biography';
-import {StringUtils} from "../../utils/string-utils";
+import { StringUtils } from '../../utils/string-utils';
 
 @Injectable()
 export class LastfmApi {
@@ -30,7 +30,7 @@ export class LastfmApi {
         const methodSignature: string = this.generateMethodSignature(method, parameters);
         parameters.set('api_sig', methodSignature);
 
-        const jsonResponse: any = await this.performPostRequestAsync(method, parameters, true);
+        const jsonResponse: any = await this.performPostRequestAsync(method, parameters);
 
         if (this.isJsonResponseValid(jsonResponse)) {
             return jsonResponse.session.key;
@@ -51,7 +51,7 @@ export class LastfmApi {
             parameters.set('lang', languageCode);
         }
 
-        const jsonResponse: any = await this.performGetRequestAsync(method, parameters, false);
+        const jsonResponse: any = await this.performGetRequestAsync(method, parameters);
         const lastfmArtist: LastfmArtist = new LastfmArtist();
 
         if (this.isJsonResponseValid(jsonResponse)) {
@@ -106,7 +106,7 @@ export class LastfmApi {
             parameters.set('lang', languageCode);
         }
 
-        const jsonResponse: any = await this.performGetRequestAsync(method, parameters, true);
+        const jsonResponse: any = await this.performGetRequestAsync(method, parameters);
         const lastfmAlbum: LastfmAlbum = new LastfmAlbum();
 
         if (this.isJsonResponseValid(jsonResponse) && jsonResponse.album != undefined) {
@@ -153,7 +153,7 @@ export class LastfmApi {
         const methodSignature: string = this.generateMethodSignature(method, parameters);
         parameters.set('api_sig', methodSignature);
 
-        const jsonResponse: any = await this.performPostRequestAsync(method, parameters, false);
+        const jsonResponse: any = await this.performPostRequestAsync(method, parameters);
 
         if (this.isJsonResponseValid(jsonResponse)) {
             isScrobbleSuccessful = true;
@@ -193,7 +193,7 @@ export class LastfmApi {
         const methodSignature: string = this.generateMethodSignature(method, parameters);
         parameters.set('api_sig', methodSignature);
 
-        const jsonResponse: any = await this.performPostRequestAsync(method, parameters, false);
+        const jsonResponse: any = await this.performPostRequestAsync(method, parameters);
 
         if (this.isJsonResponseValid(jsonResponse)) {
             isNowPlayingUpdateSuccessful = true;
@@ -217,7 +217,7 @@ export class LastfmApi {
         const methodSignature: string = this.generateMethodSignature(method, parameters);
         parameters.set('api_sig', methodSignature);
 
-        const jsonResponse: any = await this.performPostRequestAsync(method, parameters, false);
+        const jsonResponse: any = await this.performPostRequestAsync(method, parameters);
 
         if (this.isJsonResponseValid(jsonResponse)) {
             isLoveTrackSuccessful = true;
@@ -241,7 +241,7 @@ export class LastfmApi {
         const methodSignature: string = this.generateMethodSignature(method, parameters);
         parameters.set('api_sig', methodSignature);
 
-        const jsonResponse: any = await this.performPostRequestAsync(method, parameters, false);
+        const jsonResponse: any = await this.performPostRequestAsync(method, parameters);
 
         if (this.isJsonResponseValid(jsonResponse)) {
             isLoveTrackSuccessful = true;
@@ -250,31 +250,37 @@ export class LastfmApi {
         return isLoveTrackSuccessful;
     }
 
-    private async getMethodUrl(method: string, isSecure: boolean): Promise<string> {
-        return `${isSecure ? 'https' : 'http'}://ws.audioscrobbler.com/2.0/?method=${method}`;
+    private getMethodUrl(method: string): string {
+        return `https://ws.audioscrobbler.com/2.0/?method=${method}`;
     }
 
-    private async performGetRequestAsync(method: string, parameters: Map<string, string>, isSecure: boolean): Promise<any> {
+    private async performGetRequestAsync(method: string, parameters: Map<string, string>): Promise<any> {
         const searchParams: URLSearchParams = new URLSearchParams();
         parameters.forEach((value: string, key: string) => {
             searchParams.append(key, value);
         });
         searchParams.append('format', 'json');
 
-        const url: string = `${await this.getMethodUrl(method, isSecure)}&${searchParams.toString()}`;
-        const response: Response = await fetch(url, { method: 'GET', timeout: 4000 });
+        const url: string = `${this.getMethodUrl(method)}&${searchParams.toString()}`;
 
-        if (response.ok) {
-            const jsonResponse: any = await response.json();
+        try {
+            const response: Response = await fetch(url, { method: 'GET', timeout: 4000 });
 
-            return jsonResponse;
+            if (response.ok) {
+                const jsonResponse: any = await response.json();
+
+                return jsonResponse;
+            }
+        } catch (e: any) {
+            // The message of a fetch error has the whole url, with the API key, and callers log it.
+            throw new Error(`Last.fm request '${method}' failed (${e?.code ?? e?.type ?? 'unknown error'})`);
         }
 
         return undefined;
     }
 
-    private async performPostRequestAsync(method: string, parameters: Map<string, string>, isSecure: boolean): Promise<any> {
-        const url: string = `${await this.getMethodUrl(method, isSecure)}`;
+    private async performPostRequestAsync(method: string, parameters: Map<string, string>): Promise<any> {
+        const url: string = this.getMethodUrl(method);
 
         const searchParams: URLSearchParams = new URLSearchParams();
         parameters.forEach((value: string, key: string) => {

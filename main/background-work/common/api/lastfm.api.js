@@ -16,7 +16,7 @@ class LastfmApi {
             parameters.set('lang', languageCode);
         }
 
-        const jsonResponse = await this.#performGetRequestAsync(method, parameters, false);
+        const jsonResponse = await this.#performGetRequestAsync(method, parameters);
         const lastfmAlbum = new LastfmAlbum();
 
         if (this.#isJsonResponseValid(jsonResponse)) {
@@ -50,14 +50,14 @@ class LastfmApi {
         return '';
     }
 
-    async #performGetRequestAsync(method, parameters, isSecure) {
+    async #performGetRequestAsync(method, parameters) {
         const searchParams = new URLSearchParams();
         parameters.forEach((value, key) => {
             searchParams.append(key, value);
             searchParams.append('format', 'json');
         });
 
-        const url = `${await this.#getMethodUrl(method, isSecure)}&${searchParams.toString()}`;
+        const url = `${this.#getMethodUrl(method)}&${searchParams.toString()}`;
         const response = await fetch(url, { method: 'GET' });
 
         if (response.ok) {
@@ -67,8 +67,8 @@ class LastfmApi {
         return undefined;
     }
 
-    async #getMethodUrl(method, isSecure) {
-        return `${isSecure ? 'https' : 'http'}://ws.audioscrobbler.com/2.0/?method=${method}`;
+    #getMethodUrl(method) {
+        return `https://ws.audioscrobbler.com/2.0/?method=${method}`;
     }
 }
 
