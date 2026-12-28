@@ -44,6 +44,15 @@ Digimezzo.
 
 ### Fixed
 
+- Pressing Next, Previous, Play or Stop while a song is still loading did the wrong thing: it asked for the same song again, started
+  the first song of the queue, or didn't stop at all.
+- "Stop after this song" stayed switched on after the queue ended, so the next queue stopped after one song.
+- A refresh of your collection could undo plays, skips and likes that happened while it was reading your files.
+- Folders you leave out of your collection can't be given as an empty or relative address any more, which could remove all your songs.
+- A damaged MIDI file or a damaged cover picture could make Dopamine use up all the memory of your computer. Dopamine now refuses them.
+- Links in artist biographies and other online texts only open web pages, in your browser.
+- The Wikipedia lookup for artists gives up after a few seconds, as it was meant to.
+- A song from an album with a CUE sheet that was playing when you closed Dopamine could be heard for a moment when you open it again.
 - Songs with a % in the file name could not be played.
 - Covers that aren't square were stretched.
 - Some songs got a seemingly random cover when they had none. Covers inside the file that did not show now do.

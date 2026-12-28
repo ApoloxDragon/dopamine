@@ -123,21 +123,11 @@ crossfade, network. The Windows installer script (`build/uninstaller.nsh`) **com
 (run 52235682748, commit b74712d7; Linux, Arch, Intel Mac too), but nobody has run it. Taken over from 3.1.0 already: `8ec36b37`, `ef48e045`, `cf98e48f`, `b4d38734`, `aed8fdac` (all adapted: keep ours
 when merging). Not taken: `2e5e8282` (playlist images), `7590bf5e` ("date added" resets), `b6c5fed3` (dislikes in the backup).
 
-**D1. Merge official 3.1.0 (H).** The prepared plan is `merge-3.1.0.md`; read it before this. 102 commits, 361 files, 32 conflicts (list: `git merge-tree --write-tree --name-only
-origin/apolox-dev upstream/master`).
-- **Database clash:** their new `migration15` (excluded folders) has the number of our CUE migration, which is on users' computers.
-  (`SchemaRepairer` already repairs databases that come from official 3.1.0; add theirs to its list and to the migrator.)
-  Ours are 15 to 18 and stay. Theirs becomes **19**, and must work on a database that has our 18. Test: a fresh database, one from
-  3.4.0-apolox, and one from official 3.1.0 (a user switching over: their 15 is not our 15).
-- They fixed **data loss that our released 3.4.0 has**: deleting a playlist folder in the app deletes everything in it, songs too
-  (`PlaylistFolderService.deletePlaylistFolder` removes the folder recursively; their fix is `8ec36b37`). Also, by their change log,
-  installing on Windows into a folder with other files could delete those (not checked in ours). A reason to release 3.4.1 soon, and
-  the first one can be taken over alone if the whole merge has to wait.
-- Overlaps with ours: gapless gaps, skipping songs that can't be played, FLAC with broken covers (our `dopamine-audio://` fallback),
-  media session covers, lyrics, playlists with missing songs, queue changes, `%` in file names (CUE paths are `file|3`).
-- Look for new uses of `track.path` and new file writing: see the traps in `SESSION-NOTES.md`.
-- Good split: read-only scouts for (a) database and indexing, (b) playback and queue, (c) interface and texts, each reporting what
-  clashes with ours; then **one** agent or the lead does the merge.
+**D1. Merge official 3.1.0: done on `apolox-dev` (2026-12-29), as 3.4.2, not released.** Four agents merged in parallel, an independent
+reviewer then found and fixed 12 groups of bugs. Official's migration 15 is our migration 19 (`SchemaRepairer` knows all five). Ratings
+are written into MP3 files only. Lint limit is 151. Playback harness works again. Left open (reviewer): `rating-backup.service.ts` rewrites
+its file after every song, not atomically; a share dying mid-song has no error listener; a seek during decoding in crossfade is lost;
+excluding a folder and later adding it as a music folder shows nothing; MIDI of an hour needs 1.9 GB; downloads have no size limit.
 
 **D2. Playback leftovers (H, with D1).** The crossfade and http pieces are done (3.4.1). Still open: queue, shuffle or repeat changes
 after the next song was preloaded still crossfade into the old choice, and "stop after this song" plays a few seconds of the next
