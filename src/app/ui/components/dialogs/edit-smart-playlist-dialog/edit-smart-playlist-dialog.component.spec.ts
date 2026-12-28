@@ -12,11 +12,12 @@ import { TextSanitizer } from '../../../../common/text-sanitizer';
 import { Logger } from '../../../../common/logger';
 import { SmartPlaylistParser } from '../../../../services/playlist/smart-playlist-parser';
 import { DesktopBase } from '../../../../common/io/desktop.base';
-import { GuidFactory } from '../../../../common/guid.factory';
+import { FileValidator } from '../../../../common/validation/file-validator';
 import { Constants } from '../../../../common/application/constants';
 import { DateTime } from '../../../../common/date-time';
 import { FileAccess } from '../../../../common/io/file-access';
 import { DialogServiceBase } from '../../../../services/dialog/dialog.service.base';
+import { PlaylistFileManager } from '../../../../services/playlist/playlist-file-manager';
 import { PlaylistModel } from '../../../../services/playlist/playlist-model';
 
 describe('EditSmartPlaylistDialogComponent', () => {
@@ -30,7 +31,7 @@ describe('EditSmartPlaylistDialogComponent', () => {
     let loggerMock: IMock<Logger>;
     let smartPlaylistParserMock: IMock<SmartPlaylistParser>;
     let desktopMock: IMock<DesktopBase>;
-    let guidFactoryMock: IMock<GuidFactory>;
+    let playlistFileManagerMock: IMock<PlaylistFileManager>;
 
     beforeEach(() => {
         dialogRefMock = Mock.ofType<MatDialogRef<EditSmartPlaylistDialogComponent>>();
@@ -41,7 +42,7 @@ describe('EditSmartPlaylistDialogComponent', () => {
         loggerMock = Mock.ofType<Logger>();
         smartPlaylistParserMock = Mock.ofType<SmartPlaylistParser>();
         desktopMock = Mock.ofType<DesktopBase>();
-        guidFactoryMock = Mock.ofType<GuidFactory>();
+        playlistFileManagerMock = Mock.ofType<PlaylistFileManager>();
 
         component = new EditSmartPlaylistDialogComponent(
             dataMock,
@@ -53,8 +54,8 @@ describe('EditSmartPlaylistDialogComponent', () => {
             loggerMock.object,
             smartPlaylistParserMock.object,
             desktopMock.object,
-            guidFactoryMock.object,
             Mock.ofType<DialogServiceBase>().object,
+            playlistFileManagerMock.object,
         );
     });
 
@@ -71,6 +72,21 @@ describe('EditSmartPlaylistDialogComponent', () => {
             // Assert
             expect(bpmField).toBeDefined();
             expect(bpmField?.type).toBe('number');
+        });
+    });
+
+    describe('changeImageAsync', () => {
+        it('should offer only pictures that can be shown as cover', async () => {
+            const filters: unknown[] = [];
+            desktopMock
+                .setup((x) => x.showSelectFileDialogAsync(It.isAny(), It.isAny()))
+                .callback((_, x) => filters.push(x))
+                .returns(() => Promise.resolve('/photos/a.bmp'));
+
+            await component.changeImageAsync();
+
+            expect(filters).toEqual([[{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'bmp'] }]]);
+            expect(component.playlistImagePath).toEqual('/photos/a.bmp');
         });
     });
 
@@ -121,8 +137,17 @@ describe('EditSmartPlaylistDialogComponent', () => {
                 loggerMock.object,
                 { parse: () => ({ name: 'Rock', match: 'all', rules: [], limit: undefined }) } as any,
                 desktopMock.object,
-                { create: () => newGuid } as any,
                 { showErrorDialog: (text: string) => errors.push(text) } as any,
+                new PlaylistFileManager(
+                    {} as any,
+                    { create: () => newGuid } as any,
+                    new FileValidator(fileAccess),
+                    {} as any,
+                    { getMusicDirectory: () => root } as any,
+                    fileAccess,
+                    loggerMock.object,
+                    new TextSanitizer(),
+                ),
             );
             dialog.ngOnInit();
             dialog.playlistName = newName;
@@ -143,6 +168,26 @@ describe('EditSmartPlaylistDialogComponent', () => {
             expect(names()).toEqual([`Jazz-${newGuid}-.png`, 'Jazz.dspl']);
             expect(fs.readFileSync(path.join(folder, 'Jazz.dspl'), 'utf8')).toContain('<smartplaylist>');
             expect(fs.readFileSync(path.join(folder, `Jazz-${newGuid}-.png`), 'utf8')).toBe('cover');
+        });
+
+        it('should keep the cover when only the rules change', async () => {
+            const image: string = path.join(folder, `Rock-${guid}-.png`);
+            fs.writeFileSync(image, 'cover');
+
+            await saveAsync('Rock', image);
+
+            expect(names()).toEqual([`Rock-${guid}-.png`, 'Rock.dspl']);
+            expect(fs.readFileSync(path.join(folder, 'Rock.dspl'), 'utf8')).toContain('<smartplaylist>');
+        });
+
+        it('should give a new playlist its cover', async () => {
+            const image: string = path.join(root, 'photo.BMP');
+            fs.writeFileSync(image, 'photo');
+
+            await saveAsync('Jazz', image, folder, new PlaylistModel('', '', '', image, false));
+
+            expect(names()).toEqual([`Jazz-${newGuid}-.bmp`, 'Jazz.dspl', 'Rock.dspl']);
+            expect(fs.existsSync(image)).toBe(true);
         });
 
         it('should keep a picture of the user that is shown as cover', async () => {

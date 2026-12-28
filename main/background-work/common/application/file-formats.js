@@ -7,6 +7,15 @@ class FileFormats {
     static m4a = '.m4a';
     static opus = '.opus';
     static wav = '.wav';
+    static caf = '.caf';
+    static aac = '.aac';
+    static m4r = '.m4r';
+    static oga = '.oga';
+    static mid = '.mid';
+    static midi = '.midi';
+    static aif = '.aif';
+    static aiff = '.aiff';
+    static aifc = '.aifc';
 
     static supportedAudioExtensions = [
         FileFormats.mp3,
@@ -16,6 +25,15 @@ class FileFormats {
         FileFormats.m4a,
         FileFormats.opus,
         FileFormats.wav,
+        FileFormats.caf,
+        FileFormats.aac,
+        FileFormats.m4r,
+        FileFormats.oga,
+        FileFormats.mid,
+        FileFormats.midi,
+        FileFormats.aif,
+        FileFormats.aiff,
+        FileFormats.aifc,
     ];
 
     // Playlist extensions

@@ -24,6 +24,7 @@ class TrackIndexer {
         // Remove tracks
         await this.trackRemover.removeTracksThatDoNoNotBelongToFoldersAsync();
         await this.trackRemover.removeTracksThatAreNotFoundOnDiskAsync();
+        await this.trackRemover.removeTracksInExcludedFoldersAsync();
         await this.trackRemover.removeFolderTracksForInexistingTracksAsync();
 
         // Update tracks

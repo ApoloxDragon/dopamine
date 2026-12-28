@@ -132,6 +132,7 @@ class Ioc {
                 Ioc.get('Logger'),
                 Ioc.get('CueSheetReader'),
                 Ioc.get('FolderReachability'),
+                Ioc.get('FolderRepository'),
             ),
         );
 

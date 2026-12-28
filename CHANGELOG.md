@@ -3,6 +3,71 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.2-apolox] - not released yet
+
+This version brings in the new things of official Dopamine 3.1.0. ApoloxDragon's fork of Dopamine, based on Dopamine 3.1.0 by
+Digimezzo.
+
+### Added
+
+- More kinds of music files play: AIFF, AAC, M4R, CAF, OGA, MIDI and 32-bit Apple Lossless (ALAC). BMP pictures can be used
+  for playlists.
+- Zoom: make the whole of Dopamine bigger, for example on a 4K screen (Settings, Appearance).
+- Songs you dislike can be skipped while playing (Settings, Behavior).
+- "Play next" in the menu of a song puts it right after the song that is playing.
+- You can pin the queue so it stays in view, and drop music files from your computer onto it.
+- A button in Settings, Behavior writes all your ratings into your MP3 files in one go (it asks first, because it changes your
+  music files).
+- Folders inside your music folders can be left out of your collection ("Exclude a subfolder" when you add a folder).
+- The backup of your ratings also keeps how often you played and skipped songs, and you can restore it.
+- Dopamine can remember where you were in your lists (artists, albums, songs...) after you close and open it again
+  (Settings, Behavior).
+- A "Preserve pitch" choice in the playback speed menu. It is off, so a faster song now also sounds higher, as on a record
+  player. It can't be used together with gapless playback.
+- The Airy theme.
+- Artist biographies can come from Wikipedia as well, since Last.fm has become a paid service.
+- Albums can be sorted by the folder they are in.
+- A window with all the details of a song (file type, quality, location and more).
+- Lyrics you can scroll through, with the timed lyrics in the file if there are any, in the album list and on the mini player.
+- Settings search knows the new settings.
+
+### Changed
+
+- Downloading artist information and album covers from Last.fm now needs your own Last.fm API key, because Last.fm made that
+  a paid feature on 1 December 2026. If you have Last.fm Pro, add the key in Settings, Online. Scrobbling works without it.
+- Messages now show as small pop-ups (toasts) instead of a bar.
+- Refreshing the collection is faster when many songs changed.
+- The queue is more useful.
+- Last.fm and ListenBrainz scrobbling is safer and more reliable. Your Last.fm password is no longer kept.
+- Songs that can't be played are skipped, instead of stopping the music.
+- Updated the Vietnamese translation.
+
+### Fixed
+
+- Songs with a % in the file name could not be played.
+- Covers that aren't square were stretched.
+- Some songs got a seemingly random cover when they had none. Covers inside the file that did not show now do.
+- Some FLAC files made the music freeze, and FLAC files with a damaged cover could not be played.
+- Dopamine used more and more memory while you used Now playing and Highlights.
+- Artists with a slash in their name, like AC/DC, could disappear from your collection.
+- Dopamine could crash on a genre, artist or album name with a hidden character in it.
+- A song that is changed or read again keeps the date it was added.
+- The media keys and the system media controls didn't always work, or showed the cover of the previous song.
+- The "Jump to playing song" button did nothing when the song was in another folder than the one shown.
+- Playback goes on in the right place when the headphones or another sound device in use is unplugged.
+- Some damaged MP3 files stopped playing halfway.
+- Changes you make to a song's information show up even if Dopamine could not save them in the file.
+- Two artist-splitting rules where one is part of the other are now applied correctly.
+- The text of Dopamine in Spanish: the new texts are translated.
+
+### Good to know
+
+- Ratings are only ever saved into MP3 files, as before. Official Dopamine now also changes FLAC, OGG and Opus files, but this
+  version doesn't, so your lossless files stay exactly as they were.
+- The pitch of a song now changes with the playback speed, unless you turn on "Preserve pitch" in the speed menu.
+- Where our word for "unloved" songs is "disliked", Dopamine keeps showing "disliked" in English and Spanish. The other
+  languages still show the official wording until they are updated.
+
 ## [3.4.1-apolox] - 2026-12-28
 
 **Please update.** This version fixes several ways in which Dopamine could delete files or playlists you wanted to keep, and brings the

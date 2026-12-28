@@ -5,9 +5,14 @@ import { MathExtensions } from '../../../common/math-extensions';
 import { Logger } from '../../../common/logger';
 import { TrackModel } from '../../track/track-model';
 import { PathUtils } from '../../../common/utils/path-utils';
+import { DecodedAudioSource } from '../decoded-audio-source';
+import { MidiSynthesisProgress } from '../midi/midi-synthesis-progress';
 import { AudioEqualizer } from './audio-equalizer';
 import { EqualizerServiceBase } from '../../equalizer/equalizer.service.base';
 import { SettingsBase } from '../../../common/settings/settings.base';
+
+// Sources are started slightly in the future, because the exact time at which a source starts is only known if it's not started immediately.
+const START_DELAY_SECONDS = 0.05;
 
 @Injectable({
     providedIn: 'root',
@@ -25,12 +30,15 @@ export class GaplessAudioPlayer implements IAudioPlayer {
     private _currentBuffer: AudioBuffer | undefined;
     private _nextBuffer: AudioBuffer | undefined;
     private _sourceNode: AudioBufferSourceNode | undefined;
+    private _nextSourceNode: AudioBufferSourceNode | undefined;
+    private _nextStartTime: number = 0;
     private _gainNode: GainNode;
-    private _currentTrack: TrackModel | undefined;
     private _preloadedTrack: TrackModel | undefined;
+    private _unplayablePath: string | undefined;
     private _isPlaying: boolean = false;
     private _isPaused: boolean = false;
     private _isLoading: boolean = false;
+    private _loadingTrackSeconds: number = 0;
     private _loadRequestId: number = 0;
     private skipSecondsAfterStarting: number = 0;
     private _playbackRate: number = 1;
@@ -98,11 +106,15 @@ export class GaplessAudioPlayer implements IAudioPlayer {
     }
 
     public get progressSeconds(): number {
+        if (this._isLoading) {
+            return this.skipSecondsAfterStarting;
+        }
+
         if (this._isPlaying) {
             if (this._isPaused) {
                 return this._audioPausedAt;
             } else {
-                return (this._audioContext.currentTime - this._audioStartTime) * this._playbackRate;
+                return Math.max(0, (this._audioContext.currentTime - this._audioStartTime) * this._playbackRate);
             }
         } else {
             return 0;
@@ -110,12 +122,16 @@ export class GaplessAudioPlayer implements IAudioPlayer {
     }
 
     public get totalSeconds(): number {
+        if (this._isLoading) {
+            return this._loadingTrackSeconds;
+        }
+
         return this._isPlaying ? (this._currentBuffer?.duration ?? 0) : 0;
     }
 
     // eslint-disable-next-line @typescript-eslint/require-await
     public async playAsync(track: TrackModel): Promise<void> {
-        this._currentTrack = track;
+        this.preloadNext(undefined);
         this._isPaused = false;
         const playableAudioFilePath: string = PathUtils.createPlayableAudioFilePath(track.path);
 
@@ -126,20 +142,23 @@ export class GaplessAudioPlayer implements IAudioPlayer {
         this._tempAudio.muted = false;
         this._tempAudio.src = playableAudioFilePath;
 
+        if (playableAudioFilePath === this._unplayablePath) {
+            // Preloading already failed. Failing before the track is loaded again prevents that it's shown as playing.
+            this._unplayablePath = undefined;
+            this._playbackFailed.next(playableAudioFilePath);
+            return;
+        }
+
+        MidiSynthesisProgress.waitFor(playableAudioFilePath);
+        this._loadingTrackSeconds = track.durationInMilliseconds / 1000;
         this.loadAudioWithWebAudio(playableAudioFilePath, false);
     }
     public stop(): void {
+        MidiSynthesisProgress.waitFor(undefined);
         this._isPlaying = false;
         this.cancelPendingLoad();
 
-        if (this._sourceNode) {
-            this._sourceNode.onended = () => {
-                // Intentionally left blank
-            };
-
-            this._sourceNode.stop();
-            this._sourceNode.disconnect();
-        }
+        this.stopSourceNodes();
 
         this._audio.currentTime = 0;
         this._audio.pause();
@@ -159,14 +178,7 @@ export class GaplessAudioPlayer implements IAudioPlayer {
 
         this._isPaused = true;
 
-        if (this._sourceNode) {
-            this._sourceNode.onended = () => {
-                // Intentionally left blank
-            };
-
-            this._sourceNode.stop();
-            this._sourceNode.disconnect();
-        }
+        this.stopSourceNodes();
 
         this._audio.pause();
     }
@@ -189,7 +201,8 @@ export class GaplessAudioPlayer implements IAudioPlayer {
     }
 
     public setPlaybackRate(rate: number): void {
-        const progressSeconds: number = this.progressSeconds;
+        const changeTime: number = this._audioContext.currentTime + START_DELAY_SECONDS;
+        const progressSeconds: number = (changeTime - this._audioStartTime) * this._playbackRate;
         this._playbackRate = rate;
         this._audio.defaultPlaybackRate = rate;
         this._audio.playbackRate = rate;
@@ -197,10 +210,18 @@ export class GaplessAudioPlayer implements IAudioPlayer {
         this._tempAudio.playbackRate = rate;
 
         if (this._sourceNode) {
-            this._sourceNode.playbackRate.setValueAtTime(rate, this._audioContext.currentTime);
-            this._audioStartTime = this._audioContext.currentTime - progressSeconds / rate;
+            this._sourceNode.playbackRate.setValueAtTime(rate, changeTime);
+            this._audioStartTime = changeTime - progressSeconds / rate;
+            this.scheduleNextSourceNode();
         }
     }
+    // AudioBufferSourceNode can't time-stretch: its pitch always changes with the playback rate.
+    public readonly canPreservePitch: boolean = false;
+
+    public setPreservesPitch(): void {
+        // Not supported by the gapless audio player.
+    }
+
     public async skipToSecondsAsync(seconds: number): Promise<void> {
         if (this._isLoading) {
             this.skipSecondsAfterStarting = seconds;
@@ -217,8 +238,15 @@ export class GaplessAudioPlayer implements IAudioPlayer {
         }
     }
 
-    public preloadNext(track: TrackModel): void {
+    public preloadNext(track: TrackModel | undefined): void {
+        this.cancelNextSourceNode();
+        this._nextBuffer = undefined;
         this._preloadedTrack = track;
+
+        if (track == undefined) {
+            return;
+        }
+
         const playableAudioFilePath: string = PathUtils.createPlayableAudioFilePath(track.path);
         this.loadAudioWithWebAudio(playableAudioFilePath, true);
     }
@@ -238,63 +266,93 @@ export class GaplessAudioPlayer implements IAudioPlayer {
 
         try {
             // Make sure to stop any previous sourceNode if it's still playing
-            if (this._sourceNode) {
-                this._sourceNode.onended = () => {
-                    // Intentionally left blank
-                };
+            this.stopSourceNodes();
 
-                this._sourceNode.stop();
-                this._sourceNode.disconnect(); // Disconnect the previous node to avoid issues
-            }
+            const startTime: number = this._audioContext.currentTime + START_DELAY_SECONDS;
+            this._sourceNode = this.createSourceNode(this._currentBuffer);
+            this._sourceNode.start(startTime, offset);
 
-            // Create a new buffer source node
-            this._sourceNode = this._audioContext.createBufferSource();
-            this._sourceNode.buffer = this._currentBuffer;
-            this._sourceNode.playbackRate.setValueAtTime(this._playbackRate, this._audioContext.currentTime);
-
-            // Connect the source to the analyser
-            this._sourceNode.connect(this._analyser);
-
-            // Connect the source node to the gain node
-            this._sourceNode.connect(this._gainNode);
-
-            this._sourceNode.onended = async () => {
-                if (
-                    this._nextBuffer &&
-                    this._preloadedTrack &&
-                    this._currentTrack &&
-                    this._preloadedTrack.number === this._currentTrack.number + 1
-                ) {
-                    await this.transitionToNextBufferAsync();
-                    this._playingPreloadedTrack.next(this._preloadedTrack);
-                    this._currentTrack = this._preloadedTrack;
-                    this._preloadedTrack = undefined;
-                } else {
-                    this._playbackFinished.next();
-                }
-            };
-
-            // Store the current time when audio starts playing
-            this._audioStartTime = this._audioContext.currentTime - offset / this._playbackRate;
-
-            // Sync playback position with HTML5 Audio
-            this._sourceNode.start(0, offset);
+            // Store the time at which the start of the track would have played
+            this._audioStartTime = startTime - offset / this._playbackRate;
 
             this._isPlaying = true;
             this._isPaused = false;
 
-            this._audio = this._tempAudio;
-
-            try {
-                await this._audio.play();
-            } catch (e: unknown) {
-                // The HTML5 Audio is only used for media session integration. Its play() gets aborted when pause() is called
-                // before it resolves, which is expected and must not affect Web Audio playback.
-                this.logger.warn(`Could not play HTML5 Audio: ${String(e)}`, 'GaplessAudioPlayer', 'playWebAudio');
-            }
+            this.scheduleNextSourceNode();
+            await this.playHtml5AudioAsync();
         } catch (e) {
             this.logger.error(e, `Could not play with web audio`, 'GaplessAudioPlayer', 'playWebAudio');
         }
+    }
+
+    private async playHtml5AudioAsync(): Promise<void> {
+        this._audio = this._tempAudio;
+
+        try {
+            await this._audio.play();
+        } catch (e: unknown) {
+            // The HTML5 Audio is only used for media session integration. Its play() gets aborted when pause() is called
+            // before it resolves, which is expected and must not affect Web Audio playback.
+            this.logger.warn(`Could not play HTML5 Audio: ${String(e)}`, 'GaplessAudioPlayer', 'playHtml5Audio');
+        }
+    }
+
+    private createSourceNode(buffer: AudioBuffer): AudioBufferSourceNode {
+        const sourceNode: AudioBufferSourceNode = this._audioContext.createBufferSource();
+        sourceNode.buffer = buffer;
+        sourceNode.playbackRate.setValueAtTime(this._playbackRate, this._audioContext.currentTime);
+        sourceNode.connect(this._analyser);
+        sourceNode.connect(this._gainNode);
+
+        sourceNode.onended = () => {
+            const preloadedTrack: TrackModel | undefined = this._preloadedTrack;
+
+            if (this._nextBuffer && preloadedTrack) {
+                this._preloadedTrack = undefined;
+                void this.transitionToNextBufferAsync();
+                this._playingPreloadedTrack.next(preloadedTrack);
+            } else {
+                this._playbackFinished.next();
+            }
+        };
+
+        return sourceNode;
+    }
+
+    // Lets the preloaded track start at the exact time at which the current track ends. Waiting for "onended" causes an audible gap.
+    private scheduleNextSourceNode(): void {
+        this.cancelNextSourceNode();
+
+        if (!this._isPlaying || this._isPaused || this._isLoading || !this._currentBuffer || !this._nextBuffer) {
+            return;
+        }
+
+        this._nextStartTime = this._audioStartTime + this._currentBuffer.duration / this._playbackRate;
+        this._nextSourceNode = this.createSourceNode(this._nextBuffer);
+        this._nextSourceNode.start(this._nextStartTime);
+    }
+
+    private cancelNextSourceNode(): void {
+        this.stopSourceNode(this._nextSourceNode);
+        this._nextSourceNode = undefined;
+    }
+
+    private stopSourceNodes(): void {
+        this.stopSourceNode(this._sourceNode);
+        this.cancelNextSourceNode();
+    }
+
+    private stopSourceNode(sourceNode: AudioBufferSourceNode | undefined): void {
+        if (!sourceNode) {
+            return;
+        }
+
+        sourceNode.onended = () => {
+            // Intentionally left blank
+        };
+
+        sourceNode.stop();
+        sourceNode.disconnect();
     }
 
     private async transitionToNextBufferAsync(): Promise<void> {
@@ -305,17 +363,39 @@ export class GaplessAudioPlayer implements IAudioPlayer {
         this._currentBuffer = this._nextBuffer;
         this._nextBuffer = undefined;
 
-        await this.playWebAudioAsync(0);
+        if (this._nextSourceNode) {
+            // The next track is already playing
+            this._sourceNode?.disconnect();
+            this._sourceNode = this._nextSourceNode;
+            this._nextSourceNode = undefined;
+            this._audioStartTime = this._nextStartTime;
+            await this.playHtml5AudioAsync();
+        } else {
+            await this.playWebAudioAsync(0);
+        }
     }
 
     private loadAudioWithWebAudio(audioFilePath: string, preload: boolean): void {
         const loadRequestId: number = preload ? this._loadRequestId : ++this._loadRequestId;
+        const preloadedTrack: TrackModel | undefined = this._preloadedTrack;
 
         if (!preload) {
             this._isLoading = true;
         }
 
-        this.fetchAudioFile(audioFilePath)
+        const source: Promise<string> = DecodedAudioSource.mayNeedDecoding(audioFilePath)
+            ? DecodedAudioSource.resolveAsync(audioFilePath).then((playablePath) => {
+                  // The HTML5 Audio element, used for media session integration, can't play ALAC either.
+                  if (!preload && loadRequestId === this._loadRequestId) {
+                      this._tempAudio.src = playablePath;
+                  }
+
+                  return playablePath;
+              })
+            : Promise.resolve(audioFilePath);
+
+        source
+            .then((playablePath) => this.fetchAudioFile(playablePath))
             .then((blob) => {
                 const reader = new FileReader();
                 reader.readAsArrayBuffer(blob);
@@ -324,7 +404,12 @@ export class GaplessAudioPlayer implements IAudioPlayer {
 
                     try {
                         if (preload) {
-                            this._nextBuffer = await this._audioContext.decodeAudioData(arrayBuffer);
+                            const decodedBuffer: AudioBuffer = await this._audioContext.decodeAudioData(arrayBuffer);
+
+                            if (preloadedTrack === this._preloadedTrack) {
+                                this._nextBuffer = decodedBuffer;
+                                this.scheduleNextSourceNode();
+                            }
                         } else {
                             const decodedBuffer: AudioBuffer = await this._audioContext.decodeAudioData(arrayBuffer);
 
@@ -356,30 +441,30 @@ export class GaplessAudioPlayer implements IAudioPlayer {
                         }
 
                         this.logger.error(e, `Could not decode audio data`, 'GaplessAudioPlayer', 'loadAudioWithWebAudio');
-                        this._playbackFailed.next(audioFilePath);
+
+                        if (preload) {
+                            // The current track must keep playing. This track fails when it's its turn.
+                            this._unplayablePath = audioFilePath;
+                        } else {
+                            this._playbackFailed.next(audioFilePath);
+                        }
                     }
                 };
             })
             .catch((e: unknown) => {
+                this.logger.error(e, `Could not load with web audio`, 'GaplessAudioPlayer', 'loadAudioWithWebAudio');
+
                 if (!preload && loadRequestId === this._loadRequestId) {
                     this._isLoading = false;
                     this.skipSecondsAfterStarting = 0;
+                    this._playbackFailed.next(audioFilePath);
                 }
-
-                this.logger.error(e, `Could not load with web audio`, 'GaplessAudioPlayer', 'loadAudioWithWebAudio');
             });
     }
 
     private prepareTrackPaused(offset: number): void {
-        if (this._sourceNode) {
-            this._sourceNode.onended = () => {
-                // Intentionally left blank
-            };
-
-            this._sourceNode.stop();
-            this._sourceNode.disconnect();
-            this._sourceNode = undefined;
-        }
+        this.stopSourceNodes();
+        this._sourceNode = undefined;
 
         this._audio.pause();
         this._audio = this._tempAudio;

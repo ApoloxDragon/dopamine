@@ -1,6 +1,7 @@
 import { Component, Inject, OnInit } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { Constants } from '../../../../common/application/constants';
+import { FileFormats } from '../../../../common/application/file-formats';
 import { StringUtils } from '../../../../common/utils/string-utils';
 import { PlaylistData } from '../../../../services/dialog/playlist-data';
 import { DialogServiceBase } from '../../../../services/dialog/dialog.service.base';
@@ -13,7 +14,7 @@ import { DesktopBase } from '../../../../common/io/desktop.base';
     selector: 'app-edit-playlist-dialog',
     templateUrl: './edit-playlist-dialog.component.html',
     styleUrls: ['./edit-playlist-dialog.component.scss'],
-    standalone: false
+    standalone: false,
 })
 export class EditPlaylistDialogComponent implements OnInit {
     public constructor(
@@ -64,7 +65,9 @@ export class EditPlaylistDialogComponent implements OnInit {
     }
 
     public async changeImageAsync(): Promise<void> {
-        const selectedFile: string = await this.desktop.showSelectFileDialogAsync(this.translatorService.get('choose-image'));
+        const selectedFile: string = await this.desktop.showSelectFileDialogAsync(this.translatorService.get('choose-image'), [
+            { name: 'Images', extensions: FileFormats.supportedPlaylistImageExtensions.map((x) => x.replace('.', '')) },
+        ]);
 
         if (!StringUtils.isNullOrWhiteSpace(selectedFile)) {
             this.playlistImagePath = selectedFile;

@@ -95,6 +95,65 @@ describe('PlaylistFileManager', () => {
         return (await folderService.getPlaylistFoldersAsync()).find((x) => x.name === name)!;
     }
 
+    describe('getPlaylistsInPathAsync', () => {
+        it.each(['Rock.png', 'Rock.JPG', 'Rock.jpeg', 'Rock.bmp', `Rock-${guid1}-.jpg`, `Rock-${guid1}-.bmp`])(
+            'should use %s as cover, also if it is not next to the playlist',
+            async (image) => {
+                write('Rock.m3u', image, 'Rock-a.txt', 'Rock-z.txt', 'Rock.a', 'Rock.z');
+                expect((await getPlaylistAsync('Rock.m3u')).imagePath).toEqual(path.join(folderPath, image));
+            },
+        );
+
+        it.each(['Rocket.jpg', 'Rock 2.jpg', 'Rock-live.jpg', `Rock 2-${guid1}-.jpg`, `Rock-${guid1}.jpg`, 'Rock.txt'])(
+            'should not use %s as cover',
+            async (image) => {
+                write('Rock.m3u', image);
+                expect((await getPlaylistAsync('Rock.m3u')).imagePath).toEqual(Constants.emptyImage);
+            },
+        );
+
+        it('should not use a folder as cover', async () => {
+            write('Rock.m3u', path.join('Rock.jpg', 'song.mp3'));
+            expect((await getPlaylistAsync('Rock.m3u')).imagePath).toEqual(Constants.emptyImage);
+        });
+
+        function setDates(image: string, created: number, modified: number): void {
+            dates.set(path.join(folderPath, image), [created, modified]);
+        }
+
+        const dates: Map<string, number[]> = new Map();
+
+        beforeEach(() => {
+            dates.clear();
+            jest.spyOn(fileAccess, 'getDateCreatedInTicks').mockImplementation((x) => dates.get(x)![0]);
+            jest.spyOn(fileAccess, 'getDateModifiedInTicks').mockImplementation((x) => dates.get(x)![1]);
+        });
+
+        it('should use the cover that was chosen last', async () => {
+            const [old, last, middle]: string[] = [guid1, guid2, newGuid].map((x) => `Rock-${x}-.png`);
+            write('Rock.m3u', old, last, middle);
+
+            // Windows: a copy keeps the modification date of the original, here a new photo and an old one
+            setDates(old, 1000, 1500);
+            setDates(last, 3000, 10);
+            setDates(middle, 2000, 1900);
+            expect((await getPlaylistAsync('Rock.m3u')).imagePath).toEqual(path.join(folderPath, last));
+
+            // A network drive without creation dates
+            setDates(old, 0, 1000);
+            setDates(last, 0, 3000);
+            setDates(middle, 0, 2000);
+            expect((await getPlaylistAsync('Rock.m3u')).imagePath).toEqual(path.join(folderPath, last));
+        });
+
+        it('should prefer the chosen cover to a newer picture of the user', async () => {
+            write('Rock.m3u', 'Rock.jpg', `Rock-${guid1}-.png`);
+            setDates('Rock.jpg', 9000, 9000);
+            setDates(`Rock-${guid1}-.png`, 1000, 1000);
+            expect((await getPlaylistAsync('Rock.m3u')).imagePath).toEqual(path.join(folderPath, `Rock-${guid1}-.png`));
+        });
+    });
+
     describe('deletePlaylistAsync', () => {
         it('should delete the playlist and the cover that was chosen in Dopamine', async () => {
             write('Rock.m3u', `Rock-${guid1}-.png`, 'Other.m3u');
@@ -102,17 +161,36 @@ describe('PlaylistFileManager', () => {
             expect(names()).toEqual(['Other.m3u']);
         });
 
-        it.each(['Rock.jpg', 'Rock concert.jpg', 'Rocky.png'])(
-            'should keep a picture of the user that is shown as cover: %s',
-            async (image) => {
-                write('Rock.m3u', image);
-                const playlist: PlaylistModel = await getPlaylistAsync('Rock.m3u');
-                expect(playlist.imagePath).toEqual(path.join(folderPath, image));
+        it.each(['Rock.jpg', 'Rock.bmp'])('should keep a picture of the user that is shown as cover: %s', async (image) => {
+            write('Rock.m3u', image);
+            const playlist: PlaylistModel = await getPlaylistAsync('Rock.m3u');
+            expect(playlist.imagePath).toEqual(path.join(folderPath, image));
 
-                await manager.deletePlaylistAsync(playlist);
-                expect(names()).toEqual([image]);
-            },
-        );
+            await manager.deletePlaylistAsync(playlist);
+            expect(names()).toEqual([image]);
+        });
+
+        it('should delete every cover that was chosen in Dopamine, also those left over from before', async () => {
+            write('Rock.m3u', `Rock-${guid1}-.png`, `Rock-${guid2}-.bmp`, 'Rock.jpg', 'Rock concert.jpg');
+            await manager.deletePlaylistAsync(await getPlaylistAsync('Rock.m3u'));
+            expect(names()).toEqual(['Rock concert.jpg', 'Rock.jpg']);
+        });
+
+        it('should keep the cover when another playlist has the same name', async () => {
+            write('Rock.m3u', 'Rock.dspl', `Rock-${guid1}-.png`);
+            await manager.deletePlaylistAsync(await getPlaylistAsync('Rock.m3u'));
+            expect(names()).toEqual([`Rock-${guid1}-.png`, 'Rock.dspl']);
+        });
+
+        it('should fail, and not act as if it is deleted, when the folder is offline', async () => {
+            write('Rock.m3u');
+            const playlist: PlaylistModel = await getPlaylistAsync('Rock.m3u');
+            fs.renameSync(folderPath, `${folderPath} offline`);
+
+            await expect(manager.deletePlaylistAsync(playlist)).rejects.toThrow('ENOENT');
+
+            expect(fs.readdirSync(`${folderPath} offline`)).toEqual(['Rock.m3u']);
+        });
 
         it('should keep the cover of a playlist whose name starts the same', async () => {
             write('Rock.m3u', 'Rocky.m3u', `Rocky-${guid1}-.png`);
@@ -130,6 +208,50 @@ describe('PlaylistFileManager', () => {
 
             expect(names()).toEqual([`Jazz-${newGuid}-.png`, 'Jazz.m3u']);
             expect(fs.readFileSync(path.join(folderPath, `Jazz-${newGuid}-.png`), 'utf8')).toEqual(`Rock-${guid1}-.png`);
+        });
+
+        it('should not touch anything if nothing changed', async () => {
+            write('Rock.m3u', `Rock-${guid1}-.png`);
+            const playlist: PlaylistModel = await getPlaylistAsync('Rock.m3u');
+
+            await manager.updatePlaylistAsync(playlist, 'Rock', playlist.imagePath);
+
+            expect(names()).toEqual([`Rock-${guid1}-.png`, 'Rock.m3u']);
+        });
+
+        it('should replace all covers that were chosen before, and only those', async () => {
+            write('Rock.m3u', `Rock-${guid1}-.png`, `Rock-${guid2}-.bmp`, 'Rock.jpg', 'Rocket.jpg', `Rock 2-${guid1}-.png`, 'chosen.jpg');
+
+            await manager.updatePlaylistAsync(await getPlaylistAsync('Rock.m3u'), 'Rock', path.join(folderPath, 'chosen.jpg'));
+
+            expect(names()).toEqual(
+                [`Rock-${newGuid}-.jpg`, `Rock 2-${guid1}-.png`, 'Rock.jpg', 'Rock.m3u', 'Rocket.jpg', 'chosen.jpg'].sort(),
+            );
+            expect(fs.readFileSync(path.join(folderPath, `Rock-${newGuid}-.jpg`), 'utf8')).toEqual('chosen.jpg');
+        });
+
+        it('should leave the cover to the other playlist with the same name when one is renamed', async () => {
+            write('Rock.m3u', 'Rock.dspl', `Rock-${guid1}-.png`);
+            const playlist: PlaylistModel = await getPlaylistAsync('Rock.m3u');
+
+            await manager.updatePlaylistAsync(playlist, 'Jazz', playlist.imagePath);
+
+            expect(names()).toEqual([`Jazz-${newGuid}-.png`, 'Jazz.m3u', `Rock-${guid1}-.png`, 'Rock.dspl']);
+        });
+
+        it('should copy the picture of the user when the playlist is renamed', async () => {
+            write('Rock.m3u', 'Rock.jpg');
+            const playlist: PlaylistModel = await getPlaylistAsync('Rock.m3u');
+
+            await manager.updatePlaylistAsync(playlist, 'Jazz', playlist.imagePath);
+
+            expect(names()).toEqual([`Jazz-${newGuid}-.jpg`, 'Jazz.m3u', 'Rock.jpg']);
+        });
+
+        it('should treat an empty address as no cover', async () => {
+            write('Rock.m3u');
+            await manager.updatePlaylistAsync(await getPlaylistAsync('Rock.m3u'), 'Rock', '');
+            expect(names()).toEqual(['Rock.m3u']);
         });
 
         it('should keep the old cover when the new one cannot be read', async () => {

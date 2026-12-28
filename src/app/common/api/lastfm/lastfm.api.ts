@@ -10,6 +10,8 @@ import { Md5 } from 'md5-typescript';
 import fetch from 'node-fetch';
 import { SensitiveInformation } from '../../application/sensitive-information';
 import { DateTime } from '../../date-time';
+import { Logger } from '../../logger';
+import { SettingsBase } from '../../settings/settings.base';
 import { LastfmAlbum } from './lastfm-album';
 import { LastfmArtist } from './lastfm-artist';
 import { LastfmBiography } from './lastfm-biography';
@@ -20,7 +22,11 @@ import { UrlUtils } from '../../utils/url-utils';
 export class LastfmApi {
     private static readonly timeoutMs: number = 10000;
 
-    public constructor(private dateTime: DateTime) {}
+    public constructor(
+        private dateTime: DateTime,
+        private settings: SettingsBase,
+        private logger: Logger,
+    ) {}
 
     public async getMobileSessionAsync(username: string, password: string): Promise<string> {
         const method: string = 'auth.getMobileSession';
@@ -47,7 +53,7 @@ export class LastfmApi {
         const parameters: Map<string, string> = new Map<string, string>([
             ['artist', artist],
             ['autocorrect', autoCorrect ? '1' : '0'],
-            ['api_key', SensitiveInformation.lastfmApiKey],
+            ['api_key', this.settings.lastFmApiKey],
         ]);
 
         if (!StringUtils.isNullOrWhiteSpace(languageCode)) {
@@ -63,27 +69,12 @@ export class LastfmApi {
 
             lastfmArtist.name = jsonResponse.artist.name;
             lastfmArtist.musicBrainzId = jsonResponse.artist.mbid;
-            lastfmArtist.url = jsonResponse.artist.url;
+            lastfmArtist.url = UrlUtils.toHttps(jsonResponse.artist.url);
             lastfmArtist.imageSmall = this.getArtistImageOfSpecifiedSize(artistImages, 'small');
             lastfmArtist.imageMedium = this.getArtistImageOfSpecifiedSize(artistImages, 'medium');
             lastfmArtist.imageLarge = this.getArtistImageOfSpecifiedSize(artistImages, 'large');
             lastfmArtist.imageExtraLarge = this.getArtistImageOfSpecifiedSize(artistImages, 'extralarge');
             lastfmArtist.imageMega = this.getArtistImageOfSpecifiedSize(artistImages, 'mega');
-
-            for (let i = 0; i < jsonResponse.artist.similar.artist.length; i++) {
-                const similarArtistImages: any[] = jsonResponse.artist.similar.artist[i].image;
-                const similarLastfmArtist: LastfmArtist = new LastfmArtist();
-
-                similarLastfmArtist.name = jsonResponse.artist.similar.artist[i].name;
-                similarLastfmArtist.url = jsonResponse.artist.similar.artist[i].url;
-                similarLastfmArtist.imageSmall = this.getArtistImageOfSpecifiedSize(similarArtistImages, 'small');
-                similarLastfmArtist.imageMedium = this.getArtistImageOfSpecifiedSize(similarArtistImages, 'medium');
-                similarLastfmArtist.imageLarge = this.getArtistImageOfSpecifiedSize(similarArtistImages, 'large');
-                similarLastfmArtist.imageExtraLarge = this.getArtistImageOfSpecifiedSize(similarArtistImages, 'extralarge');
-                similarLastfmArtist.imageMega = this.getArtistImageOfSpecifiedSize(similarArtistImages, 'mega');
-
-                lastfmArtist.similarArtists.push(similarLastfmArtist);
-            }
 
             const lastfmBiography: LastfmBiography = new LastfmBiography();
             lastfmBiography.published = jsonResponse.artist.bio.published;
@@ -96,13 +87,41 @@ export class LastfmApi {
         return lastfmArtist;
     }
 
+    public async getSimilarArtistsAsync(artist: string, autoCorrect: boolean): Promise<LastfmArtist[]> {
+        const method: string = 'artist.getSimilar';
+        const parameters: Map<string, string> = new Map<string, string>([
+            ['artist', artist],
+            ['autocorrect', autoCorrect ? '1' : '0'],
+            ['limit', '5'],
+            ['api_key', this.settings.lastFmApiKey],
+        ]);
+
+        const jsonResponse: any = await this.performGetRequestAsync(method, parameters);
+
+        if (!this.isJsonResponseValid(jsonResponse)) {
+            return [];
+        }
+
+        // http://www.last.fm/api/show/artist.getSimilar
+        const similarArtists: any[] = [jsonResponse.similarartists?.artist ?? []].flat();
+
+        return similarArtists.map((x) => {
+            const similarArtist: LastfmArtist = new LastfmArtist();
+            similarArtist.name = x.name;
+            similarArtist.url = UrlUtils.toHttps(x.url);
+            similarArtist.musicBrainzId = x.mbid;
+
+            return similarArtist;
+        });
+    }
+
     public async getAlbumInfoAsync(artist: string, album: string, autoCorrect: boolean, languageCode: string): Promise<LastfmAlbum> {
         const method: string = 'album.getInfo';
         const parameters: Map<string, string> = new Map<string, string>([
             ['artist', artist],
             ['album', album],
             ['autocorrect', autoCorrect ? '1' : '0'],
-            ['api_key', SensitiveInformation.lastfmApiKey],
+            ['api_key', this.settings.lastFmApiKey],
         ]);
 
         if (!StringUtils.isNullOrWhiteSpace(languageCode)) {
@@ -264,7 +283,9 @@ export class LastfmApi {
         });
         searchParams.append('format', 'json');
 
-        return await this.performRequestAsync(method, `${this.getMethodUrl(method)}&${searchParams.toString()}`, { method: 'GET' });
+        return await this.performRequestAsync(method, parameters, `${this.getMethodUrl(method)}&${searchParams.toString()}`, {
+            method: 'GET',
+        });
     }
 
     private async performPostRequestAsync(method: string, parameters: Map<string, string>): Promise<any> {
@@ -274,28 +295,76 @@ export class LastfmApi {
             searchParams.append('format', 'json');
         });
 
-        return await this.performRequestAsync(method, this.getMethodUrl(method), {
+        return await this.performRequestAsync(method, parameters, this.getMethodUrl(method), {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: searchParams,
         });
     }
 
-    private async performRequestAsync(method: string, url: string, options: any): Promise<any> {
+    private async performRequestAsync(method: string, parameters: Map<string, string>, url: string, options: any): Promise<any> {
         try {
             // Not node-fetch's own 'timeout' option: the app is built with its browser version (the window's fetch), which ignores it.
             const response: Response = await fetch(url, { ...options, signal: AbortSignal.timeout(LastfmApi.timeoutMs) });
 
-            if (response.ok) {
-                return await response.json();
-            }
+            return await this.readResponseAsync(method, parameters, response);
         } catch (e: any) {
             // The message can have the whole url with the API key, or a piece of the answer with the session key, and callers log it.
             const reason: string = typeof e?.code === 'string' ? e.code : (e?.type ?? e?.name ?? 'unknown error');
             throw new Error(`Last.fm request '${method}' failed (${reason})`);
         }
+    }
+
+    // Failures are logged for troubleshooting. Never log the URL or the parameters: they contain keys and passwords.
+    private async readResponseAsync(method: string, parameters: Map<string, string>, response: Response): Promise<any> {
+        if (response.ok) {
+            const jsonResponse: any = await response.json();
+
+            if (jsonResponse?.error != undefined) {
+                this.logFailure(method, parameters, response, jsonResponse);
+            }
+
+            return jsonResponse;
+        }
+
+        let errorResponse: any;
+
+        try {
+            errorResponse = await response.json();
+        } catch {
+            // The body of an error response is not always JSON
+        }
+
+        this.logFailure(method, parameters, response, errorResponse);
 
         return undefined;
+    }
+
+    private logFailure(method: string, parameters: Map<string, string>, response: Response, jsonResponse: any): void {
+        const reason: string = `HTTP status ${response.status} (${response.statusText})`;
+        const details: string =
+            jsonResponse?.error != undefined ? ` Last.fm error ${String(jsonResponse.error)}: ${String(jsonResponse.message)}` : '';
+
+        this.logger.warn(
+            `Request '${method}' failed with ${this.makeSafeToLog(`${reason}.${details}`, parameters)}`,
+            'LastfmApi',
+            'readResponseAsync',
+        );
+    }
+
+    // The answer is text from outside: it can be long, or repeat what was sent.
+    private makeSafeToLog(text: string, parameters: Map<string, string>): string {
+        let safeText: string = text;
+
+        for (const name of ['password', 'sk', 'api_key', 'api_sig', 'username']) {
+            const value: string = parameters.get(name) ?? '';
+
+            if (value !== '') {
+                safeText = safeText.split(value).join('***');
+            }
+        }
+
+        return safeText.replace(/\s+/g, ' ').substring(0, 300);
     }
 
     private getArtistImageOfSpecifiedSize(images: any[], imageSize: string): string {

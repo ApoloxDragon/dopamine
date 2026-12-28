@@ -1,3 +1,4 @@
+import { PlaybackQueueDockService } from '../../../../services/playback-queue-dock/playback-queue-dock.service';
 import { IMock, Mock, Times } from 'typemoq';
 import { CollectionPlaybackPaneComponent } from './collection-playback-pane.component';
 import { AppearanceServiceBase } from '../../../../services/appearance/appearance.service.base';
@@ -11,17 +12,20 @@ describe('CollectionPlaybackPaneComponent', () => {
     let navigationServiceMock: IMock<NavigationServiceBase>;
     let dialogServiceMock: IMock<DialogServiceBase>;
     let component: CollectionPlaybackPaneComponent;
+    let dockServiceMock: IMock<PlaybackQueueDockService>;
 
     beforeEach(() => {
         appearanceServiceMock = Mock.ofType<AppearanceServiceBase>();
         settingsMock = Mock.ofType<SettingsBase>();
         navigationServiceMock = Mock.ofType<NavigationServiceBase>();
         dialogServiceMock = Mock.ofType<DialogServiceBase>();
+        dockServiceMock = Mock.ofType<PlaybackQueueDockService>();
         component = new CollectionPlaybackPaneComponent(
             appearanceServiceMock.object,
             settingsMock.object,
             navigationServiceMock.object,
             dialogServiceMock.object,
+            dockServiceMock.object,
         );
     });
 

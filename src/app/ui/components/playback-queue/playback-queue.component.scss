@@ -3,13 +3,114 @@
 }
 
 .playback-queue__header {
+    /* Sits at the top of the drawer, where the window can be dragged */
+    -webkit-app-region: no-drag;
     gap: 8px;
-    justify-content: space-between;
 }
 
-.playback-queue__search {
-    width: 200px;
-    max-width: 100%;
+.playback-queue__toolbar {
+    column-gap: 4px;
+    row-gap: 8px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+
+.playback-queue__actions {
+    margin-left: auto;
+
+    app-icon-button {
+        flex-shrink: 0;
+    }
+
+    // Lines up the last button with the edge of the search box
+    app-icon-button:last-of-type {
+        margin-right: 0 !important;
+    }
+}
+
+// Has a line of its own, so that the buttons don't take any space from it
+.playback-queue__header .playback-queue__search {
+    max-width: none; // overrides the default width limit of search boxes
+    width: 100%;
+    min-width: 0;
+
+    .app-search-box__input {
+        min-width: 0;
+    }
+
+    .app-search-box__icons {
+        flex-shrink: 0;
+    }
+}
+
+.playback-queue__search-button--active .app-icon-button-icon,
+.playback-queue__pin--pinned .app-icon-button-icon {
+    color: var(--theme-accent-color);
+}
+
+/* A soft tint over the queue while files are dragged over it. It reaches a bit into the surrounding padding. */
+.playback-queue {
+    position: relative;
+}
+
+.playback-queue::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    border-radius: 6px;
+    background-color: color-mix(in srgb, var(--theme-accent-color) 12%, transparent);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    pointer-events: none;
+}
+
+.playback-queue--drop-target::after {
+    opacity: 1;
+}
+
+/* The highlight is a band which slides across the row once, faded out on both sides.
+   On the row itself, not its wrapper, so that the gap and rounded corners between rows remain. */
+.playback-queue__track--added .app-track__body {
+    background-image: linear-gradient(
+        90deg,
+        transparent,
+        color-mix(in srgb, var(--theme-accent-color) 35%, transparent) 50%,
+        transparent
+    );
+    background-repeat: no-repeat;
+    background-size: 75% 100%;
+    /* Keeps the band outside of the row until it starts, and after it has passed */
+    background-position: -300% 0;
+    animation: playback-queue-added-slide 1.6s ease-in-out 0.05s forwards;
+}
+
+@keyframes playback-queue-added-slide {
+    from {
+        background-position: -300% 0;
+    }
+
+    to {
+        background-position: 400% 0;
+    }
+}
+
+/* Without motion, the row is tinted and fades out instead */
+@media (prefers-reduced-motion: reduce) {
+    .playback-queue__track--added .app-track__body {
+        background-image: none;
+        animation: playback-queue-added-fade 2.5s ease-in forwards;
+    }
+}
+
+@keyframes playback-queue-added-fade {
+    0%,
+    40% {
+        background-color: color-mix(in srgb, var(--theme-accent-color) 22%, transparent);
+    }
+
+    100% {
+        background-color: transparent;
+    }
 }
 
 /* Songs added by continuous play: a thin accent line on the left. */

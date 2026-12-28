@@ -24,7 +24,7 @@ describe('Queue', () => {
     });
 
     function createQueue(): Queue {
-        return new Queue(shufflerMock.object, loggerMock.object);
+        return new Queue(shufflerMock.object, loggerMock.object, settingsMock);
     }
 
     function createTrackModel(path: string): TrackModel {
@@ -1158,6 +1158,126 @@ describe('Queue', () => {
             expect(tracks[0].path).toBe(track2.path);
             expect(tracks[1].path).toBe(track3.path);
             expect(tracks[2].path).toBe(track1.path);
+        });
+    });
+
+    describe('skipping unloved tracks', () => {
+        function createQueueWithLove(...loves: number[]): Queue {
+            const tracks: TrackModel[] = loves.map((love, i) => {
+                const track: TrackModel = createTrackModel(`/music/${i}.mp3`);
+                track.love = love;
+                return track;
+            });
+            const queue: Queue = createQueue();
+            queue.setTracks(tracks, false);
+            return queue;
+        }
+
+        beforeEach(() => {
+            settingsMock.skipUnlovedTracks = true;
+        });
+
+        it('should skip consecutive unloved tracks in both directions', () => {
+            const queue: Queue = createQueueWithLove(0, -1, -1, 1);
+
+            expect(queue.getNextTrack(queue.tracks[0], false)).toBe(queue.tracks[3]);
+            expect(queue.getPreviousTrack(queue.tracks[3], false)).toBe(queue.tracks[0]);
+        });
+
+        it('should skip unloved tracks when wrapping around', () => {
+            const queue: Queue = createQueueWithLove(-1, 0, 0, -1);
+
+            expect(queue.getNextTrack(queue.tracks[2], true)).toBe(queue.tracks[1]);
+            expect(queue.getPreviousTrack(queue.tracks[1], true)).toBe(queue.tracks[2]);
+            expect(queue.getNextTrack(queue.tracks[2], false)).toBeUndefined();
+        });
+
+        it('should start at the first track that is not unloved', () => {
+            const queue: Queue = createQueueWithLove(-1, 0);
+
+            expect(queue.getFirstTrack()).toBe(queue.tracks[1]);
+        });
+
+        it('should only play the first track when all tracks are unloved', () => {
+            const queue: Queue = createQueueWithLove(-1, -1);
+
+            expect(queue.getFirstTrack()).toBe(queue.tracks[0]);
+            expect(queue.getNextTrack(queue.tracks[0], true)).toBeUndefined();
+        });
+
+        it('should not skip unloved tracks when the setting is off', () => {
+            settingsMock.skipUnlovedTracks = false;
+            const queue: Queue = createQueueWithLove(0, -1);
+
+            expect(queue.getNextTrack(queue.tracks[0], false)).toBe(queue.tracks[1]);
+        });
+    });
+
+    describe('addTracksNext', () => {
+        it('should insert the tracks after the current track', () => {
+            // Arrange
+            const track1: TrackModel = createTrackModel('1');
+            const track2: TrackModel = createTrackModel('2');
+            const queue: Queue = createQueue();
+            const queuedTracks: TrackModel[] = queue.setTracks([track1, track2], false);
+
+            // Act
+            queue.addTracksNext([createTrackModel('3'), createTrackModel('4')], queuedTracks[0]);
+
+            // Assert
+            expect(queue.tracksInPlaybackOrder.map((x) => x.path)).toEqual(['1', '3', '4', '2']);
+        });
+
+        it('should insert the tracks at the start when there is no current track', () => {
+            // Arrange
+            const track1: TrackModel = createTrackModel('1');
+            const track2: TrackModel = createTrackModel('2');
+            const queue: Queue = createQueue();
+            const queuedTracks: TrackModel[] = queue.setTracks([track1, track2], false);
+
+            // Act
+            queue.addTracksNext([createTrackModel('3'), createTrackModel('4')], undefined);
+
+            // Assert
+            expect(queue.tracksInPlaybackOrder.map((x) => x.path)).toEqual(['3', '4', '1', '2']);
+        });
+
+        it('should insert the tracks after the current track when shuffled', () => {
+            // Arrange
+            const track1: TrackModel = createTrackModel('1');
+            const track2: TrackModel = createTrackModel('2');
+            shufflerMock.setup((x) => x.shuffle([0, 1])).returns(() => [1, 0]);
+            const queue: Queue = createQueue();
+            const queuedTracks: TrackModel[] = queue.setTracks([track1, track2], true);
+
+            // Act
+            queue.addTracksNext([createTrackModel('3'), createTrackModel('4')], queuedTracks[1]);
+
+            // Assert
+            expect(queue.tracksInPlaybackOrder.map((x) => x.path)).toEqual(['2', '3', '4', '1']);
+        });
+    });
+
+    describe('smart shuffle', () => {
+        it.each([false, true])('should put disliked songs, albums and artists last, and skip only disliked songs (skip: %p)', (skip) => {
+            settingsMock.useSmartShuffle = true;
+            settingsMock.skipUnlovedTracks = skip;
+            const likeService: any = { isDislikedByAlbumOrArtist: (x: TrackModel) => x.path === 'dislikedArtist' };
+            const queue: Queue = new Queue(shufflerMock.object, loggerMock.object, settingsMock, likeService);
+            const tracks: TrackModel[] = ['a', 'disliked', 'dislikedArtist', 'b'].map((x) => createTrackModel(x));
+            tracks[1].love = -1;
+
+            queue.setTracks(tracks, true);
+
+            const paths: string[] = queue.tracksInPlaybackOrder.map((x) => x.path);
+            expect(paths.slice(0, 2).sort()).toEqual(['a', 'b']);
+            expect(paths.slice(2).sort()).toEqual(['disliked', 'dislikedArtist']);
+
+            const played: string[] = [];
+            for (let track = queue.getFirstTrack(); track != undefined; track = queue.getNextTrack(track, false)) {
+                played.push(track.path);
+            }
+            expect(played).toEqual(skip ? paths.filter((x) => x !== 'disliked') : paths);
         });
     });
 });

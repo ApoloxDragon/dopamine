@@ -216,7 +216,7 @@ describe('TrackRemover and TrackUpdater with folders that cannot be reached', ()
 
     it('should not read songs on an offline share during a full refresh', async () => {
         const reachability = new FolderReachability(folders('/music', '//server/music'), logger(), fileSystem({ '/music': ['a.flac'] }));
-        const repository = { getAllTracks: () => [local, onShare], updateTrack: jest.fn() };
+        const repository = { getAllTracks: () => [local, onShare], updateTracks: jest.fn() };
         const filler = { addFileMetadataToTrack: jest.fn((t) => Promise.resolve(t)) };
         const sut = new TrackUpdater(repository, {}, filler, { postMessage: jest.fn() }, logger(), reachability);
 

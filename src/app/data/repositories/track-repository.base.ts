@@ -27,11 +27,13 @@ export abstract class TrackRepositoryBase {
     public abstract getAlbumArtistData(): ArtistData[] | undefined;
     public abstract getGenreData(): GenreData[] | undefined;
     public abstract updatePlayCountAndDateLastPlayed(trackId: number, playCount: number, dateLastPlayedInTicks: number): void;
+    public abstract updatePlayCount(trackId: number, playCount: number): void;
     public abstract updateSkipCount(trackId: number, skipCount: number): void;
     public abstract updateRating(trackId: number, rating: number): void;
     public abstract updateLove(trackId: number, love: number): void;
     public abstract getLastModifiedTrackForAlbumKeyAsync(albumKeyIndex: string, albumKey: string): Track | undefined;
     public abstract disableNeedsAlbumArtworkIndexing(albumKey: string): void;
+    public abstract getPathsAndAlbumKeysStartingWith(albumKeyIndex: string, pathPrefix: string): { path: string; albumKey: string }[];
     public abstract enableNeedsAlbumArtworkIndexingForAllTracks(onlyWhenHasNoCover: boolean, albumKeyIndex: string): void;
     public abstract updateTrack(track: Track): void;
     public abstract getTracksForSmartPlaylist(whereClause: string): Track[] | undefined;

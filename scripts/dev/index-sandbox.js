@@ -87,7 +87,7 @@ async function indexFolder(musicFolder, dbFile = ':memory:', quiet = false, opti
             folderTrackRepository,
         ),
         new TrackUpdater(trackRepository, new TrackVerifier(fileAccess), filler, workerProxy, logger),
-        new TrackRemover(folderTrackRepository, trackRepository, fileAccess, workerProxy, logger, cueSheetReader),
+        new TrackRemover(folderTrackRepository, trackRepository, fileAccess, workerProxy, logger, cueSheetReader, undefined, folderRepository),
         workerProxy,
         logger,
         songCache,

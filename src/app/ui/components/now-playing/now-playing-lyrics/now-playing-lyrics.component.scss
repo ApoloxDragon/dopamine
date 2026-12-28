@@ -9,6 +9,11 @@
     width: 100%;
 }
 
+.app-now-playing__views--beside-queue .app-now-playing-lyrics {
+    padding-left: 50px;
+    padding-right: 50px;
+}
+
 .app-now-playing-lyrics__track {
     display: flex;
     flex: 0 0 auto;
@@ -32,7 +37,10 @@
     flex: 1;
     min-width: 0;
     margin-left: 50px;
-    overflow-y: auto;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
 }
 
 .app-now-playing-lyrics__playback-info {

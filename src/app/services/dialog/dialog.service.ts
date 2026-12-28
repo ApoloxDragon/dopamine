@@ -17,6 +17,7 @@ import { DialogServiceBase } from './dialog.service.base';
 import { TrackModel } from '../track/track-model';
 import { EditTracksDialogComponent } from '../../ui/components/dialogs/edit-tracks-dialog/edit-tracks-dialog.component';
 import { InfoDialogComponent } from '../../ui/components/dialogs/info-dialog/info-dialog.component';
+import { TrackInformationDialogComponent } from '../../ui/components/dialogs/track-information-dialog/track-information-dialog.component';
 import { InfoData } from './info-data';
 import { TranslatorServiceBase } from '../translator/translator.service.base';
 import { EditSmartPlaylistDialogComponent } from '../../ui/components/dialogs/edit-smart-playlist-dialog/edit-smart-playlist-dialog.component';
@@ -216,9 +217,13 @@ export class DialogService implements DialogServiceBase {
         await dialogRef.afterClosed().toPromise();
     }
 
-    public async cannotPlayM4aFileAsync(): Promise<void> {
-        const message: string = await this.translatorService.getAsync('cannot-play-m4a-file');
-        this.showErrorDialog(message);
+    public async showTrackInformationAsync(track: TrackModel): Promise<void> {
+        const dialogRef: MatDialogRef<TrackInformationDialogComponent> = this.dialog.open(TrackInformationDialogComponent, {
+            width: '550px',
+            data: track,
+        });
+
+        await dialogRef.afterClosed().toPromise();
     }
 
     public async cannotPlayAudioFileAsync(): Promise<void> {

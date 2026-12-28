@@ -83,6 +83,31 @@ describe('LyricsCache', () => {
         expect([cached.plainText, cached.startTimeStamps]).toEqual(['plain', []]);
     });
 
+    it('reads synced lyrics saved under the field names of the official app', async () => {
+        const song = track('Artist', 'Title');
+        await saveLyrics(song, 'plain');
+        const folder = path.join(directory, 'Dopamine', 'Lyrics');
+        const file = path.join(folder, (await fs.readdir(folder))[0]);
+        await fs.writeJson(file, { sourceName: 'x', text: 'one\ntwo', textLines: ['one', 'two'], startTimeStamps: [1, 2] });
+
+        const cached = await cache.getLyricsAsync(song);
+
+        expect([cached.textLines, cached.startTimeStamps]).toEqual([
+            ['one', 'two'],
+            [1, 2],
+        ]);
+    });
+
+    it('does not take synced lyrics from the official field names when they are broken', async () => {
+        const song = track('Artist', 'Title');
+        await saveLyrics(song, 'plain');
+        const folder = path.join(directory, 'Dopamine', 'Lyrics');
+        const file = path.join(folder, (await fs.readdir(folder))[0]);
+        await fs.writeJson(file, { sourceName: 'x', text: 'plain', textLines: ['a', 'b'], startTimeStamps: [1] });
+
+        expect((await cache.getLyricsAsync(song)).startTimeStamps).toEqual([]);
+    });
+
     it('keeps tracks with the same sanitized name separate', async () => {
         const first = track('Artist', 'A/B');
         const second = track('Artist', 'AB');

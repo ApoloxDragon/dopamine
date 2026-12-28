@@ -102,6 +102,12 @@ export class Constants {
 
     public static readonly externalComponents: ExternalComponent[] = [
         new ExternalComponent(
+            'Apple Lossless (ALAC)',
+            "Dopamine's ALAC decoder is a TypeScript port of Apple's reference implementation.",
+            'https://github.com/macosforge/alac',
+            'https://github.com/macosforge/alac/blob/master/LICENSE',
+        ),
+        new ExternalComponent(
             'Angular',
             'Angular is a development platform for building mobile and desktop web applications using Typescript/JavaScript and other languages.',
             'https://angular.io/',
@@ -155,12 +161,24 @@ export class Constants {
             'https://github.com/jprichardson/node-fs-extra',
             'https://github.com/jprichardson/node-fs-extra/blob/master/LICENSE',
         ),
+        new ExternalComponent(
+            'GeneralUser GS',
+            'A General MIDI SoundFont by S. Christian Collins, used to play MIDI files.',
+            'https://github.com/mrbumpy409/GeneralUser-GS',
+            'https://github.com/mrbumpy409/GeneralUser-GS/blob/main/documentation/LICENSE.txt',
+        ),
         new ExternalComponent('Icons designed by Sharlee', 'Gorgeous Dopamine icons designed by Sharlee.', 'https://www.itssharl.ee/', ''),
         new ExternalComponent(
             'Icons8 Line Awesome',
             'Replace Font Awesome with modern line icons.',
             'https://github.com/icons8/line-awesome',
             'https://github.com/icons8/line-awesome/blob/master/LICENSE.md',
+        ),
+        new ExternalComponent(
+            'jSquash',
+            'WebAssembly image codecs, used to decode WebP and damaged JPEG artwork.',
+            'https://github.com/jamsinclair/jSquash',
+            'https://github.com/jamsinclair/jSquash/blob/main/LICENSE',
         ),
         new ExternalComponent(
             'Jimp',
@@ -215,6 +233,12 @@ export class Constants {
             'Sanitize a string to be safe for use as a filename by removing directory paths and invalid characters.',
             'https://github.com/parshap/node-sanitize-filename',
             'https://github.com/parshap/node-sanitize-filename/blob/master/LICENSE.md',
+        ),
+        new ExternalComponent(
+            'SpessaSynth',
+            'A MIDI and SoundFont synthesizer library for JavaScript.',
+            'https://github.com/spessasus/spessasynth_core',
+            'https://github.com/spessasus/spessasynth_core/blob/master/LICENSE',
         ),
         new ExternalComponent(
             'TinyColor',

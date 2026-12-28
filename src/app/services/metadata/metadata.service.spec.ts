@@ -84,6 +84,18 @@ describe('MetadataService', () => {
         );
     }
 
+    /** The extension of its path is made a valid one here, so that nothing but the check for a CUE track protects the album. */
+    function createCueTrack(rating: number): Track {
+        const track: Track = new Track('/music/album.flac|3');
+        track.trackId = 5;
+        track.audioPath = '/music/album.flac';
+        track.cuePath = '/music/album.cue';
+        track.rating = rating;
+        fileAccessMock.setup((x) => x.getFileExtension('/music/album.flac|3')).returns(() => '.flac');
+
+        return track;
+    }
+
     beforeEach(() => {
         fileMetadataFactoryMock = Mock.ofType<FileMetadataFactory>();
         trackRepositoryMock = Mock.ofType<TrackRepositoryBase>();
@@ -98,7 +110,12 @@ describe('MetadataService', () => {
         ratingBackupServiceMock = Mock.ofType<RatingBackupService>();
 
         fileAccessMock.setup((x) => x.getFileExtension('path1.mp3')).returns(() => '.mp3');
-        fileAccessMock.setup((x) => x.getFileExtension('path2.ogg')).returns(() => '.ogg');
+        fileAccessMock.setup((x) => x.getFileExtension('path1.MP3')).returns(() => '.MP3');
+        fileAccessMock.setup((x) => x.getFileExtension('path1.ogg')).returns(() => '.ogg');
+        fileAccessMock.setup((x) => x.getFileExtension('path1.opus')).returns(() => '.opus');
+        fileAccessMock.setup((x) => x.getFileExtension('path1.flac')).returns(() => '.flac');
+        fileAccessMock.setup((x) => x.getFileExtension('path1.OGG')).returns(() => '.OGG');
+        fileAccessMock.setup((x) => x.getFileExtension('path2.wav')).returns(() => '.wav');
         ratingBackupServiceMock.setup((x) => x.backupTrackRatingAsync(It.isAny())).returns(async () => {});
         ratingBackupServiceMock.setup((x) => x.backupTrackLoveAsync(It.isAny())).returns(async () => {});
     });
@@ -341,12 +358,12 @@ describe('MetadataService', () => {
             expect(fileMetadataStub.isSaved).toBeFalsy();
         });
 
-        it('should not save the rating to the audio file if the setting saveRatingToAudioFiles is true but the file extension is not .mp3', async () => {
+        it('should not save the rating to the audio file if the setting saveRatingToAudioFiles is true but the file extension is not supported', async () => {
             // Arrange
             settingsMock.setup((x) => x.saveRatingToAudioFiles).returns(() => true);
             const fileMetadataStub = new FileMetadataImplementation();
-            fileMetadataFactoryMock.setup((x) => x.createAsync('path2.ogg')).returns(() => Promise.resolve(fileMetadataStub));
-            const track: TrackModel = new TrackModel(new Track('path2.ogg'), dateTimeMock.object, translatorServiceMock.object, '');
+            fileMetadataFactoryMock.setup((x) => x.createAsync('path2.wav')).returns(() => Promise.resolve(fileMetadataStub));
+            const track: TrackModel = new TrackModel(new Track('path2.wav'), dateTimeMock.object, translatorServiceMock.object, '');
 
             const service: MetadataService = createService();
 
@@ -357,20 +374,51 @@ describe('MetadataService', () => {
             expect(fileMetadataStub.isSaved).toBeFalsy();
         });
 
-        it('should save the rating to the audio file if the setting saveRatingToAudioFiles is true and the file extension is .mp3', async () => {
-            // Arrange
+        it.each(['path1.ogg', 'path1.opus', 'path1.flac', 'path1.OGG', 'path1.wav', 'path1.m4a'])(
+            'should never write the rating into a %s file, only into MP3 files',
+            async (path: string) => {
+                settingsMock.setup((x) => x.saveRatingToAudioFiles).returns(() => true);
+                fileAccessMock.setup((x) => x.getFileExtension(path)).returns(() => path.slice(path.lastIndexOf('.')));
+                const fileMetadataStub = new FileMetadataImplementation();
+                fileMetadataFactoryMock.setup((x) => x.createAsync(path)).returns(() => Promise.resolve(fileMetadataStub));
+                const track: TrackModel = new TrackModel(new Track(path), dateTimeMock.object, translatorServiceMock.object, '');
+
+                await createService().saveTrackRatingAsync(track);
+
+                expect(fileMetadataStub.isSaved).toBeFalsy();
+                fileMetadataFactoryMock.verify((x) => x.createAsync(path), Times.never());
+            },
+        );
+
+        it.each(['path1.mp3', 'path1.MP3'])(
+            'should save the rating to the audio file if the setting saveRatingToAudioFiles is true and the file is %s',
+            async (path: string) => {
+                // Arrange
+                settingsMock.setup((x) => x.saveRatingToAudioFiles).returns(() => true);
+                const fileMetadataStub = new FileMetadataImplementation();
+                fileMetadataFactoryMock.setup((x) => x.createAsync(path)).returns(() => Promise.resolve(fileMetadataStub));
+                const track: TrackModel = new TrackModel(new Track(path), dateTimeMock.object, translatorServiceMock.object, '');
+
+                const service: MetadataService = createService();
+
+                // Act
+                await service.saveTrackRatingAsync(track);
+
+                // Assert
+                expect(fileMetadataStub.isSaved).toBeTruthy();
+            },
+        );
+
+        it('should keep the rating of a CUE track in the database only, as its file holds the whole album', async () => {
             settingsMock.setup((x) => x.saveRatingToAudioFiles).returns(() => true);
-            const fileMetadataStub = new FileMetadataImplementation();
-            fileMetadataFactoryMock.setup((x) => x.createAsync('path1.mp3')).returns(() => Promise.resolve(fileMetadataStub));
-            const track: TrackModel = new TrackModel(new Track('path1.mp3'), dateTimeMock.object, translatorServiceMock.object, '');
+            const cueTrack: Track = createCueTrack(8);
+            const track: TrackModel = new TrackModel(cueTrack, dateTimeMock.object, translatorServiceMock.object, '');
 
-            const service: MetadataService = createService();
+            await createService().saveTrackRatingAsync(track);
 
-            // Act
-            await service.saveTrackRatingAsync(track);
-
-            // Assert
-            expect(fileMetadataStub.isSaved).toBeTruthy();
+            trackRepositoryMock.verify((x) => x.updateRating(5, 8), Times.once());
+            ratingBackupServiceMock.verify((x) => x.backupTrackRatingAsync(track), Times.once());
+            fileMetadataFactoryMock.verify((x) => x.createAsync(It.isAny()), Times.never());
         });
 
         it('should notify that rating is saved', async () => {
@@ -407,6 +455,39 @@ describe('MetadataService', () => {
 
             // Assert
             ratingBackupServiceMock.verify((x) => x.backupTrackRatingAsync(track), Times.once());
+        });
+    });
+
+    describe('writeAllRatingsToFilesAsync', () => {
+        it('should write only rated MP3 tracks, and never FLAC, OGG or Opus files', async () => {
+            // Arrange
+            const tracks: Track[] = ['path1.mp3', 'path1.ogg', 'path1.opus', 'path1.flac', 'path2.wav'].map((path) => {
+                const track: Track = new Track(path);
+                track.rating = path === 'path1.opus' ? 0 : 6;
+                return track;
+            });
+            trackRepositoryMock.setup((x) => x.getVisibleTracks()).returns(() => tracks);
+            const fileMetadataStub = new FileMetadataImplementation();
+            fileMetadataFactoryMock.setup((x) => x.createAsync('path1.mp3')).returns(() => Promise.resolve(fileMetadataStub));
+            fileMetadataFactoryMock.setup((x) => x.createAsync('path1.ogg')).returns(() => Promise.reject(new Error('locked')));
+            fileMetadataFactoryMock.setup((x) => x.createAsync('path1.flac')).returns(() => Promise.resolve(fileMetadataStub));
+
+            // Act
+            const result = await createService().writeAllRatingsToFilesAsync();
+
+            // Assert
+            expect(result).toEqual({ written: 1, failed: 0 });
+            expect(fileMetadataStub.rating).toEqual(6);
+            fileMetadataFactoryMock.verify((x) => x.createAsync('path1.flac'), Times.never());
+            fileMetadataFactoryMock.verify((x) => x.createAsync('path1.ogg'), Times.never());
+        });
+
+        it('should skip CUE tracks, as their file holds the whole album', async () => {
+            trackRepositoryMock.setup((x) => x.getVisibleTracks()).returns(() => [createCueTrack(8)]);
+
+            expect(await createService().writeAllRatingsToFilesAsync()).toEqual({ written: 0, failed: 0 });
+
+            fileMetadataFactoryMock.verify((x) => x.createAsync(It.isAny()), Times.never());
         });
     });
 

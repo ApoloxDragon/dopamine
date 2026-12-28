@@ -65,11 +65,63 @@
     position: relative;
     width: 350px;
     height: 350px;
+    overflow: hidden;
+    cursor: pointer;
+    background: #111114;
 
     &.wave-progress-enabled {
         height: 354px;
         margin-bottom: -4px;
     }
+}
+
+.cover-player-cover-pane__cover-wrapper {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 350px;
+    height: 100%;
+    z-index: 0;
+    transition:
+        filter 0.4s ease,
+        transform 0.4s ease,
+        opacity 0.3s ease;
+
+    &.cover-player-cover-pane__cover-wrapper--blurred {
+        filter: blur(16px) brightness(0.38);
+        transform: scale(1.15);
+    }
+
+    &.cover-player-cover-pane__cover-wrapper--hidden {
+        opacity: 0;
+        pointer-events: none;
+    }
+}
+
+.cover-player-cover-pane__lyrics-backdrop {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 350px;
+    height: 100%;
+    z-index: 1;
+    background: rgba(0, 0, 0, 0.4);
+    pointer-events: none;
+}
+
+.cover-player-cover-pane__lyrics {
+    position: absolute;
+    top: $titlebar-height;
+    // The progress bar overlaps the bottom of the cover pane, so end the lyrics where it starts.
+    bottom: 4px;
+    left: 0;
+    width: 350px;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-sizing: border-box;
+    -webkit-app-region: no-drag;
 }
 
 .cover-player-cover-pane__cover {
@@ -84,6 +136,11 @@
 .cover-player__cover-pane.wave-progress-enabled .cover-player-cover-pane__cover {
     transform: scaleY(1.012);
     transform-origin: top;
+}
+
+// With wave progress the cover pane is 4px taller, so the overlap is larger.
+.cover-player__cover-pane.wave-progress-enabled .cover-player-cover-pane__lyrics {
+    bottom: 8px;
 }
 
 .cover-player-cover-pane__songinfo {
@@ -103,4 +160,12 @@
 
 .cover-player-playback-controls__buttons {
     font-size: 18px;
+}
+
+// Without a cover behind them, the lyrics get the standard scrollbar.
+.cover-player-cover-pane__lyrics.cover-player-cover-pane__lyrics--coverless {
+    .rich-lyrics-container::-webkit-scrollbar-thumb,
+    .app-plain-lyrics::-webkit-scrollbar-thumb {
+        background: var(--theme-scroll-bars);
+    }
 }

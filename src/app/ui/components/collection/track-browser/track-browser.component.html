@@ -14,7 +14,7 @@
         class="mr-2"
         icon="las la-crosshairs"
         matTooltip="{{ 'jump-to-playing-song' | translate }}"
-        (click)="scrollToPlayingTrack()"
+        (click)="jumpToPlayingTrack()"
       ></app-icon-button>
       @if (this.showOrdering) {
         <app-iterable-menu
@@ -61,6 +61,9 @@
     <button mat-menu-item [matMenuTriggerFor]="addToPlaylistContextMenu">
       <span>{{ 'add-to-playlist' | translate }}</span>
     </button>
+    <button mat-menu-item (click)="onPlayNextAsync()">
+        <span>{{ 'play-next' | translate }}</span>
+    </button>
     <button mat-menu-item (click)="onAddToQueueAsync()">
       <span>{{ 'add-to-playback-queue' | translate }}</span>
     </button>
@@ -68,6 +71,11 @@
     <button mat-menu-item (click)="onShowInFolder()">
       <span>{{ 'show-in-folder' | translate }}</span>
     </button>
+    @if (this.selectionWatcher.selectedItems.length === 1) {
+      <button mat-menu-item (click)="onShowInformationAsync()">
+        <span>{{ 'track-information' | translate }}</span>
+      </button>
+    }
     <mat-divider></mat-divider>
     <button mat-menu-item (click)="onEdit()">
       <span>{{ 'edit' | translate }}</span>

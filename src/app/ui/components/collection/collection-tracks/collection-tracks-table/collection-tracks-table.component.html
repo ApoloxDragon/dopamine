@@ -145,7 +145,7 @@
   </div>
 
   <cdk-virtual-scroll-viewport class="flex-grow scrollbar-gutter-stable-y mt-2" itemSize="28">
-    <table class="tracks-table">
+    <table class="tracks-table tracks-table--gapped">
       <tr
         *cdkVirtualFor="let track of this.orderedTracks"
         class="tracks-table-row"
@@ -261,6 +261,9 @@
     <button mat-menu-item [matMenuTriggerFor]="addToPlaylistContextMenu">
       <span>{{ 'add-to-playlist' | translate }}</span>
     </button>
+    <button mat-menu-item (click)="onPlayNextAsync()">
+        <span>{{ 'play-next' | translate }}</span>
+    </button>
     <button mat-menu-item (click)="onAddToQueueAsync()">
       <span>{{ 'add-to-playback-queue' | translate }}</span>
     </button>
@@ -268,6 +271,11 @@
     <button mat-menu-item (click)="onShowInFolder()">
       <span>{{ 'show-in-folder' | translate }}</span>
     </button>
+    @if (this.selectionWatcher.selectedItems.length === 1) {
+      <button mat-menu-item (click)="onShowInformationAsync()">
+        <span>{{ 'track-information' | translate }}</span>
+      </button>
+    }
     <mat-divider></mat-divider>
     <button mat-menu-item (click)="onEdit()">
       <span>{{ 'edit' | translate }}</span>

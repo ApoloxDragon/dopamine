@@ -2,70 +2,85 @@
   <div class="pane-header h-24px align-items-center justify-content-between d-flex flex-row m-1">
     <div class="d-flex flex-row align-items-center">
       <div class="mr-2 accent-color">{{ this.albums.length }}</div>
-      @if (this.albums.length === 1) {
-        <div>{{ 'album' | translate }}</div>
-      }
-      @if (this.albums.length !== 1) {
-        <div>{{ 'albums' | translate }}</div>
-      }
+      <app-iterable-menu
+        [highContrast]="true"
+        [tooltipKey]="'choose-type'"
+        [currentItem]="selectedViewType"
+        [items]="viewTypes"
+        [itemKeyFn]="viewTypeKey"
+        [applyItemFn]="applyViewType"
+      >
+      </app-iterable-menu>
       <i
         class="las la-random secondary-text font-16px pointer ml-2"
         matTooltip="{{ 'shuffle-all' | translate }}"
         (click)="this.shuffleAllAsync()"
-        >
+      >
       </i>
     </div>
     <div class="d-flex flex-row align-items-center">
-      @if (this.hasSelectedAlbums) {
+      @if (this.canToggleLyrics) {
         <app-icon-button
-          class="mr-2"
-          icon="las la-eraser"
-          matTooltip="{{ 'clear-selection' | translate }}"
-          (click)="this.clearSelectedAlbums()"
+          class="album-browser__lyrics-toggle mr-2"
+          [ngClass]="this.settings.albumBrowserShowLyrics ? 'accent-color' : 'secondary-text'"
+          icon="las la-microphone"
+          matTooltip="{{ (this.settings.albumBrowserShowLyrics ? 'hide-lyrics' : 'show-lyrics') | translate }}"
+          (click)="this.toggleLyrics()"
         ></app-icon-button>
       }
-      @if (
-        this.selectedAlbumOrder === albumOrderEnum.byYearAscending ||
-        this.selectedAlbumOrder === albumOrderEnum.byYearDescending
-        ) {
-        <div
-          class="d-flex mr-2"
-          style="margin-top: 1px"
+      @if (this.isAlbumsViewVisible) {
+        @if (this.hasSelectedAlbums) {
+          <app-icon-button
+            class="mr-2"
+            icon="las la-eraser"
+            matTooltip="{{ 'clear-selection' | translate }}"
+            (click)="this.clearSelectedAlbums()"
+          ></app-icon-button>
+        }
+        @if (
+          this.selectedAlbumOrder === albumOrderEnum.byYearAscending ||
+          this.selectedAlbumOrder === albumOrderEnum.byYearDescending
+          ) {
+          <div
+            class="d-flex mr-2"
+            style="margin-top: 1px"
+            >
+            @if (!this.useCompactYearView) {
+              <app-icon-button
+                icon="las la-compress-arrows-alt"
+                matTooltip="{{ 'compact-view' | translate }}"
+                (click)="this.toggleYearView()"
+              ></app-icon-button>
+            }
+            @if (this.useCompactYearView) {
+              <app-icon-button
+                icon="las la-expand-arrows-alt"
+                matTooltip="{{ 'expanded-view' | translate }}"
+                (click)="this.toggleYearView()"
+              ></app-icon-button>
+            }
+          </div>
+        }
+        <app-cover-size-control
+          class="mr-2"
+          titleKey="album-size"
+          [size]="this.albumCoverSize"
+          (sizeChange)="this.setAlbumCoverSize($event)"
+        ></app-cover-size-control>
+        <app-iterable-menu
+          [tooltipKey]="'choose-order'"
+          [currentItem]="selectedAlbumOrder"
+          [items]="albumOrders"
+          [itemKeyFn]="albumOrderKey"
+          [applyItemFn]="applyAlbumOrder"
           >
-          @if (!this.useCompactYearView) {
-            <app-icon-button
-              icon="las la-compress-arrows-alt"
-              matTooltip="{{ 'compact-view' | translate }}"
-              (click)="this.toggleYearView()"
-            ></app-icon-button>
-          }
-          @if (this.useCompactYearView) {
-            <app-icon-button
-              icon="las la-expand-arrows-alt"
-              matTooltip="{{ 'expanded-view' | translate }}"
-              (click)="this.toggleYearView()"
-            ></app-icon-button>
-          }
-        </div>
+        </app-iterable-menu>
       }
-      <app-cover-size-control
-        class="mr-2"
-        titleKey="album-size"
-        [size]="this.albumCoverSize"
-        (sizeChange)="this.setAlbumCoverSize($event)"
-      ></app-cover-size-control>
-      <app-iterable-menu
-        [tooltipKey]="'choose-order'"
-        [currentItem]="selectedAlbumOrder"
-        [items]="albumOrders"
-        [itemKeyFn]="albumOrderKey"
-        [applyItemFn]="applyAlbumOrder"
-        >
-      </app-iterable-menu>
     </div>
   </div>
   <cdk-virtual-scroll-viewport
-    class="flex-grow mt-3"
+    class="album-browser__albums mt-3"
+    [style.display]="this.isAlbumsViewVisible ? null : 'none'"
     [itemSize]="this.albumRowHeight"
     [minBufferPx]="this.albumRowHeight"
     [maxBufferPx]="this.albumRowHeight * 2"
@@ -87,7 +102,96 @@
       </div>
     </div>
   </cdk-virtual-scroll-viewport>
+  <!-- The pane stays in the page and is collapsed when not visible, so that it can slide both ways. -->
+  @if (this.selectedViewType !== albumBrowserViewTypeEnum.Albums) {
+    <div
+      class="album-browser__lyrics mt-2 overflow-hidden"
+      [class.album-browser__lyrics--closed]="!this.isLyricsViewVisible"
+      (transitionend)="this.onLyricsTransitionEnd($event)"
+      (contextmenu)="this.onLyricsContextMenu($event)"
+      [class.album-browser__lyrics--split]="this.selectedViewType === albumBrowserViewTypeEnum.Smart"
+    >
+      @if (this.showCoverBackground) {
+        <img
+          class="album-browser__lyrics-cover"
+          [class.album-browser__lyrics-cover--blurred]="this.settings.albumBrowserLyricsBackgroundType === 'blurred'"
+          [style.filter]="this.coverBackgroundFilter"
+          [src]="this.coverImageUrl"
+          alt=""
+          draggable="false"
+        />
+        <div class="album-browser__lyrics-backdrop"></div>
+      }
+      <div class="album-browser__lyrics-content">
+        @if (this.hasRichLyrics) {
+          <app-rich-lyrics [lyrics]="this.currentLyrics!" [forceWhiteText]="this.showCoverBackground"></app-rich-lyrics>
+        }
+        @if (this.hasLyrics && !this.hasRichLyrics) {
+          <app-plain-lyrics
+            [lyrics]="this.currentLyrics"
+            [fontSize]="this.settings.richLyricsFontSize"
+            [forceWhiteText]="this.showCoverBackground"
+          ></app-plain-lyrics>
+        }
+        @if (this.isLyricsSpinnerVisible) {
+          <div class="d-flex align-items-center justify-content-center h-100">
+            <mat-spinner [diameter]="40"></mat-spinner>
+          </div>
+        }
+        @if (!this.hasLyrics && !this.isLoadingLyrics && this.isLyricsViewVisible) {
+          <div class="secondary-text p-4 d-flex flex-column align-items-center justify-content-center h-100">
+            <i class="las la-music font-32px mb-2"></i>
+            <div>{{ 'no-lyrics-found' | translate }}</div>
+          </div>
+        }
+      </div>
+    </div>
+  }
 </div>
+
+<div
+  #lyricsBackgroundMenuAnchor
+  style="visibility: hidden; position: fixed"
+  [style.left]="contextMenuOpener.positionX"
+  [style.top]="contextMenuOpener.positionY"
+  [matMenuTriggerFor]="lyricsViewMenu"
+></div>
+
+<mat-menu #lyricsViewMenu="matMenu">
+  <ng-template matMenuContent>
+    <div class="menu-section-header px-3 py-1 font-12px secondary-text">
+      {{ 'lyrics-background' | translate }}
+    </div>
+    <button mat-menu-item (click)="setLyricsBackgroundType('blurred')">
+      <i class="las la-check accent-color mr-2" [style.visibility]="settings.albumBrowserLyricsBackgroundType === 'blurred' ? 'visible' : 'hidden'"></i>
+      <span>{{ 'blurred-cover' | translate }}</span>
+    </button>
+    <button mat-menu-item (click)="setLyricsBackgroundType('cover')">
+      <i class="las la-check accent-color mr-2" [style.visibility]="settings.albumBrowserLyricsBackgroundType === 'cover' ? 'visible' : 'hidden'"></i>
+      <span>{{ 'normal-cover' | translate }}</span>
+    </button>
+    <button mat-menu-item (click)="setLyricsBackgroundType('coverless')">
+      <i class="las la-check accent-color mr-2" [style.visibility]="settings.albumBrowserLyricsBackgroundType === 'coverless' ? 'visible' : 'hidden'"></i>
+      <span>{{ 'coverless' | translate }}</span>
+    </button>
+
+    @if (settings.albumBrowserLyricsBackgroundType === 'blurred') {
+      <div class="px-3 py-2" (click)="$event.stopPropagation()" style="min-width: 180px">
+        <div class="d-flex justify-content-between secondary-text font-12px mb-1">
+          <span>{{ 'blur-amount' | translate }}</span>
+          <span>{{ settings.albumBrowserLyricsBlurAmount }}%</span>
+        </div>
+        <app-slider
+          [maximum]="100"
+          [stepSize]="5"
+          [mouseStepSize]="5"
+          [value]="settings.albumBrowserLyricsBlurAmount"
+          (valueChange)="onBlurAmountChange($event)"
+        ></app-slider>
+      </div>
+    }
+  </ng-template>
+</mat-menu>
 
 <div
   #albumContextMenuAnchor
@@ -101,6 +205,9 @@
   <ng-template matMenuContent let-album="data">
     <button mat-menu-item [matMenuTriggerFor]="addToPlaylistContextMenu">
       <span>{{ 'add-to-playlist' | translate }}</span>
+    </button>
+    <button mat-menu-item (click)="onPlayNextAsync(album)">
+        <span>{{ 'play-next' | translate }}</span>
     </button>
     <button mat-menu-item (click)="onAddToQueueAsync(album)">
       <span>{{ 'add-to-playback-queue' | translate }}</span>

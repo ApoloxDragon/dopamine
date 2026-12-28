@@ -14,12 +14,15 @@ interface RelocatedColumn {
     /** Kept as the lower-case copy of the column. */
     safeColumn?: string;
     where?: string;
+    /** For a column with only unique values: a row that already has the new value is replaced, instead of nothing being moved. */
+    isUnique?: boolean;
 }
 
 @Injectable()
 export class PathRelocationRepository implements PathRelocationRepositoryBase {
     public static readonly columns: RelocatedColumn[] = [
         { table: 'Folder', column: 'Path', style: 'path', safeColumn: 'SafePath' },
+        { table: 'ExcludedFolder', column: 'Path', style: 'path', isUnique: true },
         { table: 'Track', column: 'Path', style: 'path', safeColumn: 'SafePath' },
         { table: 'Track', column: 'AudioPath', style: 'path' },
         { table: 'Track', column: 'CuePath', style: 'path' },
@@ -85,7 +88,7 @@ export class PathRelocationRepository implements PathRelocationRepositoryBase {
         const safe: string = x.safeColumn !== undefined ? `, ${x.safeColumn} = dopamine_lower(${moved})` : '';
 
         return (
-            `UPDATE ${x.table} SET ${x.column} = ${moved}${safe} ` +
+            `UPDATE ${x.isUnique === true ? 'OR REPLACE ' : ''}${x.table} SET ${x.column} = ${moved}${safe} ` +
             `WHERE (${x.column} = @source OR substr(${x.column}, 1, length(@source) + 1) = @source || '/')${extra};`
         );
     }

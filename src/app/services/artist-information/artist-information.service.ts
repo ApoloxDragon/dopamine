@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
-import { LastfmApi } from '../../common/api/lastfm/lastfm.api';
-import { LastfmArtist } from '../../common/api/lastfm/lastfm-artist';
+import { DownloadServiceBase } from '../download/download.service.base';
+import { OnlineArtist, OnlineSimilarArtist } from '../download/online-artist';
 import { Logger } from '../../common/logger';
 import { StringUtils } from '../../common/utils/string-utils';
 import { TrackModel } from '../track/track-model';
@@ -16,8 +16,7 @@ export class ArtistInformationService implements ArtistInformationServiceBase {
         private translatorService: TranslatorServiceBase,
         private artistInformationFactory: ArtistInformationFactory,
         private onlineArtistImageGetter: OnlineArtistImageGetter,
-        private lastfmApi: LastfmApi,
-
+        private downloadService: DownloadServiceBase,
         private logger: Logger,
     ) {}
 
@@ -46,79 +45,76 @@ export class ArtistInformationService implements ArtistInformationServiceBase {
             return this.cachedArtistInformation;
         }
 
-        let lastfmArtist: LastfmArtist | undefined;
+        // Biography and similar artists are looked up separately: either one can be missing while the other is available.
+        let lookupFailed: boolean = false;
+        let onlineArtist: OnlineArtist | undefined;
 
         try {
-            lastfmArtist = await this.lastfmApi.getArtistInfoAsync(track.rawFirstArtist, true, this.translatorService.get('language-code'));
-
-            if (
-                lastfmArtist == undefined ||
-                lastfmArtist.biography == undefined ||
-                StringUtils.isNullOrWhiteSpace(lastfmArtist.biography.content)
-            ) {
-                // In case there is no localized Biography, get the English one.
-                lastfmArtist = await this.lastfmApi.getArtistInfoAsync(track.rawFirstArtist, true, 'EN');
-            }
+            onlineArtist = await this.downloadService.getArtistAsync(track.rawFirstArtist, this.translatorService.get('language-code'));
         } catch (e: unknown) {
-            this.logger.error(e, 'Could not get lastfmArtist', 'ArtistInformationService', 'getArtistInformationAsync');
+            lookupFailed = true;
+            this.logger.error(e, 'Could not get artist information', 'ArtistInformationService', 'getArtistInformationAsync');
         }
 
-        if (lastfmArtist == undefined) {
-            return artistInformation;
+        artistInformation =
+            onlineArtist == undefined ? this.getQuickArtistInformation(track) : await this.createArtistInformationAsync(onlineArtist);
+
+        try {
+            await this.addSimilarArtistsAsync(artistInformation, track.rawFirstArtist);
+        } catch (e: unknown) {
+            lookupFailed = true;
+            this.logger.error(e, 'Could not get similar artists', 'ArtistInformationService', 'getArtistInformationAsync');
         }
 
+        if (onlineArtist != undefined && !lookupFailed) {
+            this.cachedArtistInformation = artistInformation;
+        }
+
+        return artistInformation;
+    }
+
+    private async createArtistInformationAsync(onlineArtist: OnlineArtist): Promise<ArtistInformation> {
         let artistImageUrl: string = '';
 
         try {
-            if (!StringUtils.isNullOrWhiteSpace(lastfmArtist.musicBrainzId)) {
-                artistImageUrl = (await this.onlineArtistImageGetter.getResizedArtistImageAsync(lastfmArtist.musicBrainzId, 300)) ?? '';
-            }
+            artistImageUrl =
+                (await this.onlineArtistImageGetter.getResizedArtistImageAsync(onlineArtist.name, onlineArtist.musicBrainzId, 300)) ?? '';
         } catch (e: unknown) {
-            this.logger.error(e, 'Could not get artistImageUrl', 'ArtistInformationService', 'getArtistInformationAsync');
+            this.logger.error(e, 'Could not get artistImageUrl', 'ArtistInformationService', 'createArtistInformationAsync');
         }
 
         let biography: string = '';
 
-        if (lastfmArtist.biography != undefined && !StringUtils.isNullOrWhiteSpace(lastfmArtist.biography.content)) {
-            biography = this.removeUrlAndConvertLineBreaks(lastfmArtist.biography.content);
+        if (!StringUtils.isNullOrWhiteSpace(onlineArtist.biography)) {
+            biography = this.removeUrlAndConvertLineBreaks(onlineArtist.biography);
         }
 
-        artistInformation = this.artistInformationFactory.create(lastfmArtist.name, lastfmArtist.url, artistImageUrl, biography);
+        return this.artistInformationFactory.create(onlineArtist.name, onlineArtist.url, artistImageUrl, biography, onlineArtist.source);
+    }
 
-        // Similar artists
-        if (lastfmArtist.similarArtists != undefined && lastfmArtist.similarArtists.length > 0) {
-            for (const similarArtist of lastfmArtist.similarArtists) {
-                try {
-                    const lastfmArtist: LastfmArtist = await this.lastfmApi.getArtistInfoAsync(similarArtist.name, true, 'EN');
+    private async addSimilarArtistsAsync(artistInformation: ArtistInformation, artistName: string): Promise<void> {
+        const similarArtists: OnlineSimilarArtist[] = await this.downloadService.getSimilarArtistsAsync(artistName);
 
-                    // Last.fm was so nice to break their artist image API. So we need to get images from elsewhere.
-                    let similarArtistImageUrl: string = '';
-                    try {
-                        if (!StringUtils.isNullOrWhiteSpace(lastfmArtist.musicBrainzId)) {
-                            similarArtistImageUrl = (await this.onlineArtistImageGetter.getArtistImageAsync(lastfmArtist.musicBrainzId)) ?? '';
-                        }
-                    } catch (e: unknown) {
-                        this.logger.warn(
-                            `Could not get image for similar artist '${similarArtist.name}': ${String(e)}`,
-                            'ArtistInformationService',
-                            'getArtistInformationAsync',
-                        );
-                    }
-                    artistInformation.addSimilarArtist(lastfmArtist.name, lastfmArtist.url, similarArtistImageUrl);
-                } catch (e: unknown) {
-                    this.logger.error(
-                        e,
-                        `Could not get info for similar artist '${similarArtist.name}'`,
-                        'ArtistInformationService',
-                        'getArtistInformationAsync',
-                    );
-                }
+        for (const similarArtist of similarArtists) {
+            // Last.fm was so nice to break their artist image API. So we need to get images from elsewhere.
+            let imageUrl: string = '';
+
+            try {
+                const musicBrainzId: string = StringUtils.isNullOrWhiteSpace(similarArtist.musicBrainzId)
+                    ? await this.downloadService.getArtistMusicBrainzIdAsync(similarArtist.name)
+                    : similarArtist.musicBrainzId;
+
+                imageUrl = (await this.onlineArtistImageGetter.getArtistImageAsync(similarArtist.name, musicBrainzId)) ?? '';
+            } catch (e: unknown) {
+                this.logger.warn(
+                    `Could not get image for similar artist '${similarArtist.name}': ${String(e)}`,
+                    'ArtistInformationService',
+                    'addSimilarArtistsAsync',
+                );
             }
+
+            artistInformation.addSimilarArtist(similarArtist.name, similarArtist.url, imageUrl, similarArtist.source);
         }
-
-        this.cachedArtistInformation = artistInformation;
-
-        return artistInformation;
     }
 
     private removeUrlAndConvertLineBreaks(biography: string): string {

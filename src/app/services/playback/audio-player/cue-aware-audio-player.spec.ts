@@ -46,8 +46,12 @@ class FakePlayer implements IAudioPlayer {
         this.calls.push(`skip ${seconds}`);
         return Promise.resolve();
     }
-    public preloadNext(track: TrackModel): void {
-        this.calls.push(`preload ${track.path}`);
+    public canPreservePitch: boolean = true;
+    public setPreservesPitch(preservesPitch: boolean): void {
+        this.calls.push(`pitch ${preservesPitch}`);
+    }
+    public preloadNext(track: TrackModel | undefined): void {
+        this.calls.push(`preload ${String(track?.path)}`);
     }
     public getAudio(): HTMLAudioElement | undefined {
         return undefined;
@@ -134,11 +138,34 @@ describe('CueAwareAudioPlayer', () => {
         expect(cuePlayer.calls).toContain('stop');
     });
 
-    it('should never pass a CUE track to the main player preload', () => {
-        router.preloadNext(cue);
+    it('should never pass a CUE track to the main player preload, which must forget the previous one instead', () => {
         router.preloadNext(normal);
+        router.preloadNext(cue);
 
-        expect(main.calls).toEqual(['preload /m/song.flac']);
+        expect(main.calls).toEqual(['preload /m/song.flac', 'preload undefined']);
+    });
+
+    it.each([false, true])('should forget the preloaded track when there is no next one (streaming main player: %p)', async (streams) => {
+        router = createRouter(streams);
+        await router.playAsync(cue);
+
+        expect(() => router.preloadNext(undefined)).not.toThrow();
+        router.preloadNext(cue);
+
+        expect(main.calls.filter((x) => x.startsWith('preload'))).toEqual(['preload undefined', 'preload undefined']);
+    });
+
+    it('should preserve the pitch on both players, also on a CUE player that is created later', async () => {
+        main.canPreservePitch = false;
+        router.setPreservesPitch(false);
+        expect(router.canPreservePitch).toBe(false);
+
+        await router.playAsync(cue);
+
+        expect(router.canPreservePitch).toBe(true);
+        expect(cuePlayer.calls).toContain('pitch false');
+        router.setPreservesPitch(true);
+        expect([main.calls, cuePlayer.calls].map((x) => x.includes('pitch true'))).toEqual([true, true]);
     });
 
     it('should give a lazily created CUE player the current volume, rate and output device', async () => {

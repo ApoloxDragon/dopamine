@@ -34,6 +34,11 @@ export class MediaSessionService {
         this.mediaSessionProxy.setActionHandler('nexttrack', () => this.nextTrackEvent.next());
     }
 
+    // Makes sure that media keys also work when no track is loaded
+    public keepAlive(): void {
+        void this.mediaSessionProxy.keepAliveAsync();
+    }
+
     public async setMetadataAsync(track: TrackModel): Promise<void> {
         const request: number = ++this.metadataRequest;
 
@@ -63,10 +68,19 @@ export class MediaSessionService {
     }
 
     public clearMetadata(): void {
-        this.metadataRequest++;
+        const request: number = ++this.metadataRequest;
         this.mediaSessionProxy.setPlaybackState('none');
         this.mediaSessionProxy.setPositionState();
-        this.mediaSessionProxy.clearMetadata();
+        this.mediaSessionProxy.clearMetadata(this.placeholderImageUrl);
+
+        if (this.placeholderImageUrl === undefined) {
+            // Without it, the OS keeps showing the cover of the last track.
+            void this.getPlaceholderImageUrlAsync().then((imageUrl) => {
+                if (request === this.metadataRequest) {
+                    this.mediaSessionProxy.clearMetadata(imageUrl);
+                }
+            });
+        }
     }
 
     public updatePlaybackState(duration: number, position: number, playbackRate: number, isPlaying: boolean): void {

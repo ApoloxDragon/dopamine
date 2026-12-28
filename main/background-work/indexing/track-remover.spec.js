@@ -3,6 +3,7 @@ const { WorkerProxyMock } = require('../mocks/worker-proxy-mock');
 const { FileAccessMock } = require('../mocks/file-access-mock');
 const { LoggerMock } = require('../mocks/logger-mock');
 const { FolderTrackRepositoryMock } = require('../mocks/folder-track-repository-mock');
+const { FolderRepositoryMock } = require('../mocks/folder-repository-mock');
 const { TrackRemover } = require('./track-remover');
 const { Track } = require('../data/entities/track');
 
@@ -24,6 +25,71 @@ describe('TrackRemover', () => {
     function createSut() {
         return new TrackRemover(folderTrackRepositoryMock, trackRepositoryMock, fileAccessMock, workerProxyMock, loggerMock);
     }
+
+    describe('removeTracksInExcludedFoldersAsync', () => {
+        const track = (trackId, trackPath, audioPath = '') => Object.assign(new Track(trackPath), { trackId, audioPath });
+        let folderRepositoryMock;
+
+        beforeEach(() => {
+            folderRepositoryMock = new FolderRepositoryMock();
+            trackRepositoryMock.getAllTracksReturnValue = [
+                track(1, '/music/a.flac'),
+                track(2, '/music/no/b.flac'),
+                track(3, '/music/no/deep/album.flac|1', '/music/no/deep/album.flac'),
+                track(4, '/music/no/deep/album.flac|2', '/music/no/deep/album.flac'),
+                track(5, '/music/nothing/c.flac'),
+                track(6, '/music/album.flac|1', '/music/album.flac'),
+            ];
+        });
+
+        const run = async () => {
+            const sut = new TrackRemover(
+                folderTrackRepositoryMock,
+                trackRepositoryMock,
+                fileAccessMock,
+                workerProxyMock,
+                loggerMock,
+                { getTrack: () => undefined },
+                { check: () => () => false },
+                folderRepositoryMock,
+            );
+            await sut.removeTracksInExcludedFoldersAsync();
+            return trackRepositoryMock.deleteTrackCalls;
+        };
+
+        it('should remove normal songs and CUE songs in an excluded folder, and nothing else', async () => {
+            folderRepositoryMock.getExcludedFoldersReturnValues = [{ folderId: 1, path: '/music/no' }];
+
+            expect(await run()).toEqual([2, 3, 4]);
+            expect(workerProxyMock.postMessageCalls.filter((x) => x.type === 'removingTracks')).toHaveLength(1);
+        });
+
+        it.each([
+            ['nothing is excluded', []],
+            ['the excluded folder has no songs', [{ folderId: 1, path: '/other' }]],
+        ])('should remove nothing when %s', async (_, excluded) => {
+            folderRepositoryMock.getExcludedFoldersReturnValues = excluded;
+
+            expect(await run()).toEqual([]);
+            expect(workerProxyMock.postMessageCalls).toHaveLength(0);
+        });
+
+        it.each([
+            [
+                'cannot be read',
+                {
+                    getExcludedFolders: () => {
+                        throw new Error('no such table: ExcludedFolder');
+                    },
+                },
+            ],
+            ['are not given', undefined],
+        ])('should remove nothing, and not throw, when the excluded folders %s', async (_, repository) => {
+            folderRepositoryMock = repository;
+
+            expect(await run()).toEqual([]);
+        });
+    });
 
     describe('removeTracksThatDoNoNotBelongToFolders', () => {
         it('should get the number of tracks that do not belong to folders', async () => {

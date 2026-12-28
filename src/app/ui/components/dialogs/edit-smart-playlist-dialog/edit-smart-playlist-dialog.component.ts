@@ -8,12 +8,12 @@ import { FileAccessBase } from '../../../../common/io/file-access.base';
 import { TextSanitizer } from '../../../../common/text-sanitizer';
 import { Logger } from '../../../../common/logger';
 import { DialogServiceBase } from '../../../../services/dialog/dialog.service.base';
-import { PlaylistImagePath } from '../../../../services/playlist/playlist-image-path';
 import { PlaylistName, PlaylistNameTakenError } from '../../../../services/playlist/playlist-name';
 import { SmartPlaylistParser } from '../../../../services/playlist/smart-playlist-parser';
 import { DesktopBase } from '../../../../common/io/desktop.base';
 import { Constants } from '../../../../common/application/constants';
-import { GuidFactory } from '../../../../common/guid.factory';
+import { FileFormats } from '../../../../common/application/file-formats';
+import { PlaylistFileManager } from '../../../../services/playlist/playlist-file-manager';
 
 export type SmartPlaylistFieldType = 'string' | 'number' | 'boolean';
 
@@ -39,7 +39,7 @@ export interface SmartPlaylistFilter {
     selector: 'app-edit-playlist-dialog',
     templateUrl: './edit-smart-playlist-dialog.component.html',
     styleUrls: ['./edit-smart-playlist-dialog.component.scss'],
-    standalone: false
+    standalone: false,
 })
 export class EditSmartPlaylistDialogComponent implements OnInit {
     public constructor(
@@ -52,8 +52,8 @@ export class EditSmartPlaylistDialogComponent implements OnInit {
         private logger: Logger,
         private smartPlaylistParser: SmartPlaylistParser,
         private desktop: DesktopBase,
-        private guidFactory: GuidFactory,
         private dialogService: DialogServiceBase,
+        private playlistFileManager: PlaylistFileManager,
     ) {
         dialogRef.disableClose = true;
     }
@@ -252,7 +252,9 @@ export class EditSmartPlaylistDialogComponent implements OnInit {
     }
 
     public async changeImageAsync(): Promise<void> {
-        const selectedFile: string = await this.desktop.showSelectFileDialogAsync(this.translatorService.get('choose-image'));
+        const selectedFile: string = await this.desktop.showSelectFileDialogAsync(this.translatorService.get('choose-image'), [
+            { name: 'Images', extensions: FileFormats.supportedPlaylistImageExtensions.map((x) => x.replace('.', '')) },
+        ]);
 
         if (!StringUtils.isNullOrWhiteSpace(selectedFile)) {
             this.playlistImagePath = selectedFile;
@@ -395,21 +397,11 @@ export class EditSmartPlaylistDialogComponent implements OnInit {
 
             await this.fileAccess.replaceMultiLineTextInFileAsync(filePath, [xml]);
 
-            // Handle playlist image. Copy before deleting: when the cover was not changed, the new image is the old one.
-            if (this.playlistImagePath !== Constants.emptyImage && !StringUtils.isNullOrWhiteSpace(this.playlistImagePath)) {
-                const imageExtension: string = this.fileAccess.getFileExtension(this.playlistImagePath).toLowerCase();
-                const pathWithoutExtension: string = this.fileAccess.getPathWithoutExtension(filePath);
-                const newImagePath: string = `${pathWithoutExtension}-${this.guidFactory.create()}-${imageExtension}`;
-                this.fileAccess.copyFile(this.playlistImagePath, newImagePath);
-            }
-
-            const existingImagePath = this.data.playlist.imagePath;
-            if (
-                isExistingSmartPlaylist &&
-                PlaylistImagePath.isCreatedByDopamine(this.fileAccess.getPathWithoutExtension(existingPath), existingImagePath)
-            ) {
-                await this.fileAccess.deleteFileIfExistsAsync(existingImagePath);
-            }
+            await this.playlistFileManager.updatePlaylistImageAsync(
+                isExistingSmartPlaylist ? existingPath : filePath,
+                filePath,
+                this.playlistImagePath,
+            );
 
             this.playlistService.notifyPlaylistsChanged();
             this.playlistService.notifyPlaylistTracksChanged();

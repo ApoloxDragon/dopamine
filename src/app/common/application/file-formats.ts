@@ -7,6 +7,15 @@ export class FileFormats {
     public static readonly m4a: string = '.m4a';
     public static readonly opus: string = '.opus';
     public static readonly wav: string = '.wav';
+    public static readonly caf: string = '.caf';
+    public static readonly aac: string = '.aac';
+    public static readonly m4r: string = '.m4r';
+    public static readonly oga: string = '.oga';
+    public static readonly mid: string = '.mid';
+    public static readonly midi: string = '.midi';
+    public static readonly aif: string = '.aif';
+    public static readonly aiff: string = '.aiff';
+    public static readonly aifc: string = '.aifc';
 
     public static readonly supportedAudioExtensions: string[] = [
         FileFormats.mp3,
@@ -16,6 +25,15 @@ export class FileFormats {
         FileFormats.m4a,
         FileFormats.opus,
         FileFormats.wav,
+        FileFormats.caf,
+        FileFormats.aac,
+        FileFormats.m4r,
+        FileFormats.oga,
+        FileFormats.mid,
+        FileFormats.midi,
+        FileFormats.aif,
+        FileFormats.aiff,
+        FileFormats.aifc,
     ];
 
     // Playlist extensions
@@ -29,6 +47,12 @@ export class FileFormats {
     public static readonly png: string = '.png';
     public static readonly jpg: string = '.jpg';
     public static readonly jpeg: string = '.jpeg';
+    public static readonly bmp: string = '.bmp';
 
-    public static readonly supportedPlaylistImageExtensions: string[] = [FileFormats.png, FileFormats.jpg, FileFormats.jpeg];
+    public static readonly supportedPlaylistImageExtensions: string[] = [
+        FileFormats.png,
+        FileFormats.jpg,
+        FileFormats.jpeg,
+        FileFormats.bmp,
+    ];
 }

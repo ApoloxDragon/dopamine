@@ -1,17 +1,26 @@
+import * as path from 'path';
 import { IMock, It, Mock } from 'typemoq';
 import { ExternalArtworkPathGetter } from './external-artwork-path-getter';
 import { FileAccessBase } from '../../common/io/file-access.base';
+import { SettingsBase } from '../../common/settings/settings.base';
+import { TrackRepositoryBase } from '../../data/repositories/track-repository.base';
 
 describe('ExternalArtworkPathGetter', () => {
     let fileAccessMock: IMock<FileAccessBase>;
     let externalArtworkPathGetter: ExternalArtworkPathGetter;
+    let trackRepositoryMock: IMock<TrackRepositoryBase>;
 
     const audioFilePath: string = '/home/MyUser/Music/MyMusicFile.mp3';
 
     beforeEach(() => {
         fileAccessMock = Mock.ofType<FileAccessBase>();
 
-        externalArtworkPathGetter = new ExternalArtworkPathGetter(fileAccessMock.object);
+        trackRepositoryMock = Mock.ofType<TrackRepositoryBase>();
+        const settingsMock: IMock<SettingsBase> = Mock.ofType<SettingsBase>();
+        settingsMock.setup((x) => x.albumKeyIndex).returns(() => '');
+        trackRepositoryMock.setup((x) => x.getPathsAndAlbumKeysStartingWith('', '/home/MyUser/Music')).returns(() => []);
+
+        externalArtworkPathGetter = new ExternalArtworkPathGetter(fileAccessMock.object, trackRepositoryMock.object, settingsMock.object);
     });
 
     describe('getExternalArtworkPath', () => {
@@ -161,6 +170,29 @@ describe('ExternalArtworkPathGetter', () => {
             expect(fileNameJpeg3ArtworkPath).toEqual('/home/MyUser/Music/MyMusicFile.JPEG');
         });
 
+        async function getArtworkPathForAlbumsAsync(artworkFileName: string, albumKeys: string[]): Promise<string> {
+            const tracks = albumKeys.map((albumKey, i) => ({ path: `/home/MyUser/Music/${i}.mp3`, albumKey }));
+            trackRepositoryMock.reset();
+            trackRepositoryMock.setup((x) => x.getPathsAndAlbumKeysStartingWith('', '/home/MyUser/Music')).returns(() => tracks);
+
+            const artworkPathPromise: Promise<string> = getExternalArtworkPathAsync(artworkFileName);
+            tracks.forEach((track) => fileAccessMock.setup((x) => x.getDirectoryPath(track.path)).returns(() => '/home/MyUser/Music'));
+
+            return await artworkPathPromise;
+        }
+
+        it('should return a folder image if the folder contains a single album', async () => {
+            expect(await getArtworkPathForAlbumsAsync('folder.jpg', ['a', 'a', ''])).toEqual('/home/MyUser/Music/folder.jpg');
+        });
+
+        it('should not return a folder image if the folder contains multiple albums', async () => {
+            expect(await getArtworkPathForAlbumsAsync('folder.jpg', ['a', 'b'])).toEqual('');
+        });
+
+        it('should return an image named after the audio file if the folder contains multiple albums', async () => {
+            expect(await getArtworkPathForAlbumsAsync('MyMusicFile.jpg', ['a', 'b'])).toEqual('/home/MyUser/Music/MyMusicFile.jpg');
+        });
+
         it('should not return a external artwork path if there is an artwork file in the same directory that does not match criteria', async () => {
             // Arrange
 
@@ -176,10 +208,14 @@ describe('ExternalArtworkPathGetter', () => {
         const album: string = '/music/1970 - Paranoid [UK Vinyl LP]';
         const track: string = `${album}/01. War Pigs.flac`;
 
-        function setup(files: Record<string, string[] | Error>, folders: string[] | Error): ExternalArtworkPathGetter {
+        function setup(
+            files: Record<string, string[] | Error>,
+            folders: string[] | Error,
+            tracks: { path: string; albumKey: string }[] = [],
+        ): ExternalArtworkPathGetter {
             const mock: IMock<FileAccessBase> = Mock.ofType<FileAccessBase>();
-            mock.setup((x) => x.getDirectoryPath(track)).returns(() => album);
-            mock.setup((x) => x.getFileNameWithoutExtension(track)).returns(() => '01. War Pigs');
+            mock.setup((x) => x.getDirectoryPath(It.isAnyString())).returns((p: string) => p.substring(0, p.lastIndexOf('/')));
+            mock.setup((x) => x.getFileNameWithoutExtension(It.isAnyString())).returns((p: string) => path.posix.parse(p).name);
             mock.setup((x) => x.getFileName(It.isAnyString())).returns((p: string) => p.substring(p.lastIndexOf('/') + 1));
             mock.setup((x) => x.getFilesInDirectoryAsync(It.isAnyString())).returns((d: string) => {
                 const result = files[d] ?? [];
@@ -188,7 +224,11 @@ describe('ExternalArtworkPathGetter', () => {
             mock.setup((x) => x.getDirectoriesInDirectoryAsync(It.isAnyString())).returns(() =>
                 folders instanceof Error ? Promise.reject(folders) : Promise.resolve(folders),
             );
-            return new ExternalArtworkPathGetter(mock.object);
+            const repositoryMock: IMock<TrackRepositoryBase> = Mock.ofType<TrackRepositoryBase>();
+            repositoryMock.setup((x) => x.getPathsAndAlbumKeysStartingWith('2', album)).returns(() => tracks);
+            const settingsMock: IMock<SettingsBase> = Mock.ofType<SettingsBase>();
+            settingsMock.setup((x) => x.albumKeyIndex).returns(() => '2');
+            return new ExternalArtworkPathGetter(mock.object, repositoryMock.object, settingsMock.object);
         }
 
         it('should find the cover in an Artwork subfolder, whatever the case (vinyl rips)', async () => {
@@ -244,6 +284,70 @@ describe('ExternalArtworkPathGetter', () => {
             const getter = setup({ [album]: [track], [`${album}/Artwork`]: [] }, [`${album}/Artwork`, `${album}/cover.jpg`]);
 
             expect(await getter.getExternalArtworkPathAsync(track)).toEqual('');
+        });
+
+        describe('folders with several albums', () => {
+            const cd1: string = `${album}/CD1.flac`;
+            const cd2: string = `${album}/CD2.flac`;
+            const cueAlbums = [
+                { path: `${cd1}|1`, albumKey: 'set (cd 1)' },
+                { path: `${cd1}|2`, albumKey: 'set (cd 1)' },
+                { path: `${cd2}|1`, albumKey: 'set (cd 2)' },
+            ];
+            const looseSongs = [
+                { path: track, albumKey: 'a' },
+                { path: `${album}/other.mp3`, albumKey: 'b' },
+            ];
+            const files = [cd1, cd2, track, `${album}/other.mp3`, `${album}/cover.jpg`];
+
+            it.each([cd1, cd2])('should use the folder image for every CUE album of a set (%s)', async (audioPath) => {
+                expect(await setup({ [album]: files }, [], cueAlbums).getExternalArtworkPathAsync(audioPath)).toEqual(`${album}/cover.jpg`);
+            });
+
+            it('should use an image in an artwork subfolder for every CUE album of a set', async () => {
+                const getter = setup(
+                    { [album]: [cd1, cd2], [`${album}/Scans`]: [`${album}/Scans/front.jpg`] },
+                    [`${album}/Scans`],
+                    cueAlbums,
+                );
+
+                expect(await getter.getExternalArtworkPathAsync(cd2)).toEqual(`${album}/Scans/front.jpg`);
+            });
+
+            it('should keep the image for a CUE album between loose songs, but not guess for those songs', async () => {
+                const getter = setup({ [album]: files }, [], [...looseSongs, ...cueAlbums]);
+
+                expect(await getter.getExternalArtworkPathAsync(cd1)).toEqual(`${album}/cover.jpg`);
+                expect(await getter.getExternalArtworkPathAsync(track)).toEqual('');
+            });
+
+            it('should not count CUE albums, subfolders and folders with a longer name as other albums for a normal song', async () => {
+                const tracks = [
+                    looseSongs[0],
+                    ...cueAlbums,
+                    { path: `${album}/Bonus/x.flac`, albumKey: 'x' },
+                    { path: `${album} 2/y.flac`, albumKey: 'y' },
+                    { path: `${album}/z.flac`, albumKey: '' },
+                ];
+
+                expect(await setup({ [album]: files }, [], tracks).getExternalArtworkPathAsync(track)).toEqual(`${album}/cover.jpg`);
+            });
+
+            it('should only take an image named after the song from an artwork subfolder when songs of several albums are mixed', async () => {
+                const covers: string = `${album}/Covers`;
+                const inCovers = (...names: string[]) => ({ [album]: files, [covers]: names.map((x) => `${covers}/${x}`) });
+
+                expect(await setup(inCovers('front.jpg'), [covers], looseSongs).getExternalArtworkPathAsync(track)).toEqual('');
+                expect(
+                    await setup(inCovers('front.jpg', '01. War Pigs.jpg'), [covers], looseSongs).getExternalArtworkPathAsync(track),
+                ).toEqual(`${covers}/01. War Pigs.jpg`);
+            });
+
+            it('should not take a song for a CUE album because its name looks like one', async () => {
+                const tracks = [...looseSongs, { path: `${album}/a|b.flac`, albumKey: 'c' }, { path: `${album}/|1`, albumKey: 'd' }];
+
+                expect(await setup({ [album]: files }, [], tracks).getExternalArtworkPathAsync(`${album}/a|b.flac`)).toEqual('');
+            });
         });
     });
 });

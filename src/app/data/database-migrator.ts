@@ -26,6 +26,7 @@ import { Migration15 } from './migrations/migration15';
 import { Migration16 } from './migrations/migration16';
 import { Migration17 } from './migrations/migration17';
 import { Migration18 } from './migrations/migration18';
+import { Migration19 } from './migrations/migration19';
 import { SchemaRepairer } from './schema-repairer';
 
 @Injectable()
@@ -49,6 +50,7 @@ export class DatabaseMigrator implements DatabaseMigratorBase {
         new Migration16(),
         new Migration17(),
         new Migration18(),
+        new Migration19(),
     ];
 
     public constructor(

@@ -32,6 +32,19 @@ describe('MediaSessionService', () => {
         });
     });
 
+    describe('keepAlive', () => {
+        it('should keep the media session alive', () => {
+            // Arrange
+            const service: MediaSessionService = createService();
+
+            // Act
+            service.keepAlive();
+
+            // Assert
+            mediaSessionProxyMock.verify((x) => x.keepAliveAsync(), Times.once());
+        });
+    });
+
     describe('initialize', () => {
         describe('settings.enableMultimediaKeys is true', () => {
             it('should set all multimedia keys handlers', () => {
@@ -82,7 +95,21 @@ describe('MediaSessionService', () => {
 
             mediaSessionProxyMock.verify((x) => x.setPlaybackState('none'), Times.once());
             mediaSessionProxyMock.verify((x) => x.setPositionState(), Times.once());
-            mediaSessionProxyMock.verify((x) => x.clearMetadata(), Times.once());
+            mediaSessionProxyMock.verify((x) => x.clearMetadata(undefined), Times.once());
+        });
+
+        it.each([true, false])('should replace the cover of the last track by the logo, unless a track started meanwhile (%s)', async (stopped) => {
+            mediaSessionProxyMock.setup((x) => x.loadImageAsDataUrlAsync(It.isAny())).returns(() => Promise.resolve('data:logo'));
+            metadataServiceMock.setup((x) => x.createMediaSessionImageUrlAsync(It.isAny())).returns(() => Promise.resolve('data:new'));
+            const service: MediaSessionService = createService();
+
+            service.clearMetadata();
+            if (!stopped) {
+                void service.setMetadataAsync({ title: 'new' } as TrackModel);
+            }
+            await new Promise((resolve) => setTimeout(resolve));
+
+            mediaSessionProxyMock.verify((x) => x.clearMetadata('data:logo'), stopped ? Times.once() : Times.never());
         });
     });
 
@@ -141,6 +168,22 @@ describe('MediaSessionService', () => {
 
             mediaSessionProxyMock.verify((x) => x.setMetadata(It.isAny(), It.isAny(), It.isAny(), 'data:old'), Times.never());
             mediaSessionProxyMock.verify((x) => x.setMetadata(It.isAny(), It.isAny(), It.isAny(), 'data:new'), Times.once());
+        });
+
+        it('should not show a track again if playback stopped while its cover was loading', async () => {
+            const service: MediaSessionService = createService();
+            const slowTrack: TrackModel = createTrack('slow');
+            let resolveCover: (url: string) => void = () => {};
+            metadataServiceMock
+                .setup((x) => x.createMediaSessionImageUrlAsync(slowTrack))
+                .returns(() => new Promise<string>((resolve) => (resolveCover = resolve)));
+
+            const slowRequest: Promise<void> = service.setMetadataAsync(slowTrack);
+            service.clearMetadata();
+            resolveCover('data:slow');
+            await slowRequest;
+
+            mediaSessionProxyMock.verify((x) => x.setMetadata(It.isAny(), It.isAny(), It.isAny(), 'data:slow'), Times.never());
         });
     });
 });

@@ -1,4 +1,4 @@
-import { IMock, Mock } from 'typemoq';
+import { IMock, Mock, Times } from 'typemoq';
 import { NowPlayingLyricsComponent } from './now-playing-lyrics.component';
 import { Observable, Subject } from 'rxjs';
 import { AppearanceServiceBase } from '../../../../services/appearance/appearance.service.base';

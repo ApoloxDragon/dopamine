@@ -80,6 +80,32 @@ describe('PathRelocationRepository', () => {
         });
     });
 
+    it('should keep excluded folders excluded, or their songs would come back', () => {
+        const insert = database.prepare('INSERT INTO ExcludedFolder (FolderID, Path) VALUES (?, ?);');
+        insert.run(1, `${oldShare}/music/Audiobooks`);
+        insert.run(2, '/home/apolox/Music/No');
+        insert.run(1, `${oldShare}/music-old/No`);
+
+        repository.relocate(`${oldShare}/music`, `${newShare}/music`);
+
+        expect(all('SELECT FolderID, Path FROM ExcludedFolder ORDER BY ExcludedFolderID;')).toEqual([
+            { FolderID: 1, Path: `${newShare}/music/Audiobooks` },
+            { FolderID: 2, Path: '/home/apolox/Music/No' },
+            { FolderID: 1, Path: `${oldShare}/music-old/No` },
+        ]);
+    });
+
+    it('should still move everything when the new path of an excluded folder is excluded already', () => {
+        const insert = database.prepare('INSERT INTO ExcludedFolder (FolderID, Path) VALUES (?, ?);');
+        insert.run(9, `${newShare}/music/No`);
+        insert.run(1, `${oldShare}/music/No`);
+
+        expect(repository.relocate(oldShare, newShare)).toBeGreaterThan(0);
+
+        expect(all('SELECT FolderID, Path FROM ExcludedFolder;')).toEqual([{ FolderID: 1, Path: `${newShare}/music/No` }]);
+        expect(one(`SELECT COUNT(*) AS c FROM Track WHERE Path LIKE '${oldShare}/%'`).c).toBe(0);
+    });
+
     it('should keep the lower-case copy right for letters SQLite does not know (Á)', () => {
         repository.relocate(oldShare, newShare);
 

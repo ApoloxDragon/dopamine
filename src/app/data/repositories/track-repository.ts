@@ -225,11 +225,11 @@ export class TrackRepository implements TrackRepositoryBase {
 
         const statement = database.prepare(
             `${QueryParts.selectAlbumDataQueryPart(albumKeyIndex, false)}
-                WHERE t.AlbumKey${albumKeyIndex} = '${albumKey}'
+                WHERE t.AlbumKey${albumKeyIndex} = ?
                 GROUP BY t.AlbumKey${albumKeyIndex};`,
         );
 
-        const albumData: AlbumData[] | undefined = statement.all();
+        const albumData: AlbumData[] | undefined = statement.all(albumKey);
 
         return albumData;
     }
@@ -365,6 +365,19 @@ export class TrackRepository implements TrackRepositoryBase {
         });
     }
 
+    public updatePlayCount(trackId: number, playCount: number): void {
+        const database: any = this.databaseFactory.create();
+
+        const statement = database.prepare(`UPDATE Track
+                                            SET PlayCount=@playCount
+                                            WHERE TrackID = @trackId;`);
+
+        statement.run({
+            trackId: trackId,
+            playCount: playCount,
+        });
+    }
+
     public updateSkipCount(trackId: number, skipCount: number): void {
         const database: any = this.databaseFactory.create();
 
@@ -408,6 +421,15 @@ export class TrackRepository implements TrackRepositoryBase {
         const database: any = this.databaseFactory.create();
         const statement = database.prepare(`${QueryParts.selectTracksQueryPart(false)} WHERE t.AlbumKey${albumKeyIndex}=?;`);
         return statement.get(albumKey);
+    }
+
+    public getPathsAndAlbumKeysStartingWith(albumKeyIndex: string, pathPrefix: string): { path: string; albumKey: string }[] {
+        const database: any = this.databaseFactory.create();
+        const statement = database.prepare(
+            `SELECT Path AS path, AlbumKey${albumKeyIndex} AS albumKey FROM Track WHERE substr(Path, 1, length(?)) = ?;`,
+        );
+
+        return statement.all(pathPrefix, pathPrefix);
     }
 
     public disableNeedsAlbumArtworkIndexing(albumKey: string): void {

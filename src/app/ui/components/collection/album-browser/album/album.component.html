@@ -9,8 +9,8 @@
     }
 
     <div
-      class="app-album-border"
-      [ngClass]="{ 'selected-item-background-important': this.isSelected, 'app-album-rounded': !this.settings.showSquareImages }"
+      class="app-album-border app-album-rounded"
+      [ngClass]="{ 'selected-item-background-important': this.isSelected }"
       matRipple
       >
       <div class="app-album__cover" [ngClass]="{ 'app-album-rounded': !this.settings.showSquareImages }">
@@ -31,7 +31,7 @@
         </div>
         <div>
           <img
-            class="app-album__image"
+            class="app-album__image cover-image"
             [ngClass]="{ 'app-album-rounded': !this.settings.showSquareImages }"
             [attr.src]="album.artworkPath"
             loading="lazy"

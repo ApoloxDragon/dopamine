@@ -7,6 +7,7 @@ export abstract class SettingsBase {
     public abstract checkForUpdatesIncludesPreReleases: boolean;
     public abstract useSystemTitleBar: boolean;
     public abstract fontSize: number;
+    public abstract zoomPercentage: number;
     public abstract theme: string;
     public abstract showWelcome: boolean;
     public abstract followSystemTheme: boolean;
@@ -25,6 +26,8 @@ export abstract class SettingsBase {
     public abstract skipBackwardShortcut: string;
     public abstract skipForwardShortcut: string;
     public abstract albumsRightPaneWidthPercent: number;
+    public abstract pinPlaybackQueue: boolean;
+    public abstract playbackQueuePaneWidthPercent: number;
     public abstract foldersLeftPaneWidthPercent: number;
     public abstract artistsLeftPaneWidthPercent: number;
     public abstract artistsRightPaneWidthPercent: number;
@@ -78,15 +81,16 @@ export abstract class SettingsBase {
     public abstract saveRatingToAudioFiles: boolean;
     public abstract tracksPageVisibleColumns: string;
     public abstract tracksPageColumnsOrder: string;
+    public abstract lastFmApiKey: string;
     public abstract lastFmUsername: string;
-    public abstract lastFmPassword: string;
     public abstract lastFmSessionKey: string;
     public abstract listenbrainzUsername: string;
     public abstract listenbrainzToken: string;
     public abstract showLove: boolean;
+    public abstract skipUnlovedTracks: boolean;
     public abstract showAlbumOnNowPlayingPage: boolean;
     public abstract showYearOnNowPlayingPage: boolean;
-    public abstract downloadArtistInformationFromLastFm: boolean;
+    public abstract downloadArtistInformation: boolean;
     public abstract downloadLyricsOnline: boolean;
     public abstract showWaveProgress: boolean;
     public abstract smoothPlaybackProgress: boolean;
@@ -129,6 +133,8 @@ export abstract class SettingsBase {
     public abstract logReplayGainAtTrackStart: boolean;
     public abstract jumpToPlayingSong: boolean;
     public abstract rememberScrollPosition: boolean;
+    public abstract rememberScrollPositionAfterRestart: boolean;
+    public abstract scrollPositions: string;
     public abstract showSquareImages: boolean;
     public abstract showAlbumShelves: boolean;
     public abstract useSmartShuffle: boolean;
@@ -148,9 +154,15 @@ export abstract class SettingsBase {
     public abstract miniPlayerAlwaysOnTop: boolean;
     public abstract miniPlayerLockPosition: boolean;
     public abstract miniPlayerAlwaysShowSong: boolean;
-    public abstract showRichLyrics: boolean;
-    public abstract richLyricsLineCount: number;
     public abstract richLyricsFontSize: number;
     public abstract showRefreshNotificationAtStartup: boolean;
     public abstract playOnSingleClick: boolean;
+    public abstract preservePitch: boolean;
+    public abstract albumBrowserViewType: number;
+    public abstract albumBrowserShowLyrics: boolean;
+    public abstract albumBrowserLyricsBackgroundType: string;
+    public abstract albumBrowserLyricsBlurAmount: number;
+    public abstract miniPlayerShowLyrics: boolean;
+    public abstract miniPlayerLyricsBackgroundType: string;
+    public abstract miniPlayerLyricsBlurAmount: number;
 }

@@ -8,6 +8,7 @@ import { Migration15 } from './migrations/migration15';
 import { Migration16 } from './migrations/migration16';
 import { Migration17 } from './migrations/migration17';
 import { Migration18 } from './migrations/migration18';
+import { Migration19 } from './migrations/migration19';
 
 /** Something a migration adds, and the statement that adds it. */
 interface SchemaPart {
@@ -22,8 +23,8 @@ interface SchemaPart {
  * Adds what our own migrations should have added, but what the database does not have.
  *
  * Official Dopamine uses the same database file and the same migration numbers for other things: its migration 15 (3.1.0)
- * adds excluded folders, ours adds the CUE columns. A database that comes from there has version 15 (or later 18) without
- * our columns, and then no song can be read. The version says nothing about that, so this looks at the actual tables.
+ * adds excluded folders (our 19), ours adds the CUE columns. A database that comes from there has version 15 (or later 18)
+ * without our columns, and then no song can be read. The version says nothing about that, so this looks at the actual tables.
  *
  * - Only adds. Never drops, renames or rewrites anything, and leaves what it does not know alone.
  * - Only looks at migrations that the version says are done. The others are up to DatabaseMigrator: adding their columns
@@ -34,7 +35,13 @@ interface SchemaPart {
  * A migration in this list may only consist of the statements that `parse` knows.
  */
 export class SchemaRepairer {
-    private readonly migrations: Migration[] = [new Migration15(), new Migration16(), new Migration17(), new Migration18()];
+    private readonly migrations: Migration[] = [
+        new Migration15(),
+        new Migration16(),
+        new Migration17(),
+        new Migration18(),
+        new Migration19(),
+    ];
 
     public constructor(private logger: Logger) {}
 

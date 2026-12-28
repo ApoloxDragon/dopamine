@@ -2,6 +2,7 @@ import { Component, ViewEncapsulation } from '@angular/core';
 import { AppearanceServiceBase } from '../../../../services/appearance/appearance.service.base';
 import { NavigationServiceBase } from '../../../../services/navigation/navigation.service.base';
 import { SettingsBase } from '../../../../common/settings/settings.base';
+import { PlaybackQueueDockService } from '../../../../services/playback-queue-dock/playback-queue-dock.service';
 import { DialogServiceBase } from '../../../../services/dialog/dialog.service.base';
 
 @Component({
@@ -18,6 +19,7 @@ export class CollectionPlaybackPaneComponent {
         public settings: SettingsBase,
         private navigationService: NavigationServiceBase,
         private dialogService: DialogServiceBase,
+        public dockService: PlaybackQueueDockService,
     ) {}
 
     public showPlaybackQueue(): void {

@@ -10,7 +10,6 @@ import { PlaylistModel } from './playlist-model';
 import { PlaylistModelFactory } from './playlist-model-factory';
 import { PlaylistName } from './playlist-name';
 import { FileAccessBase } from '../../common/io/file-access.base';
-import { CollectionUtils } from '../../common/utils/collections-utils';
 import { FileValidator } from '../../common/validation/file-validator';
 import { DesktopBase } from '../../common/io/desktop.base';
 import { StringUtils } from '../../common/utils/string-utils';
@@ -73,64 +72,44 @@ export class PlaylistFileManager {
 
     public async getPlaylistsInPathAsync(path: string): Promise<PlaylistModel[]> {
         const filePathsInPath: string[] = await this.fileAccess.getFilesInDirectoryAsync(path);
-        const sortedFilePathsInPath: string[] = filePathsInPath.sort();
-        const playlists: PlaylistModel[] = [];
+        const playlistPaths: string[] = filePathsInPath.filter((x) => this.fileValidator.isSupportedPlaylistFile(x)).sort();
 
-        for (let index = 0; index < sortedFilePathsInPath.length; index++) {
-            const currentPath: string = sortedFilePathsInPath[index];
-
-            if (this.fileValidator.isSupportedPlaylistFile(currentPath)) {
-                const playlistPath: string = currentPath;
-                const previousPath: string | undefined = CollectionUtils.getPreviousItem<string>(sortedFilePathsInPath, index);
-                const nextPath: string | undefined = CollectionUtils.getNextItem<string>(sortedFilePathsInPath, index);
-
-                let playlistImagePath: string = '';
-
-                if (previousPath != undefined && this.isProposedPlaylistImagePathValid(playlistPath, previousPath)) {
-                    playlistImagePath = this.findCreatedImagePathBefore(sortedFilePathsInPath, index) ?? previousPath;
-                } else if (nextPath != undefined && this.isProposedPlaylistImagePathValid(playlistPath, nextPath)) {
-                    playlistImagePath = nextPath;
-                }
-
-                let isSmartPlaylist: boolean = false;
-
-                if (this.fileAccess.getFileExtension(playlistPath) === FileFormats.dspl) {
-                    isSmartPlaylist = true;
-                }
-                playlists.push(
-                    this.playlistModelFactory.create(this._playlistsParentFolderPath, playlistPath, playlistImagePath, isSmartPlaylist),
-                );
-            }
-        }
-
-        return playlists;
+        return playlistPaths.map((playlistPath) =>
+            this.playlistModelFactory.create(
+                this._playlistsParentFolderPath,
+                playlistPath,
+                this.getPlaylistImagePaths(playlistPath, filePathsInPath)[0] ?? '',
+                this.fileAccess.getFileExtension(playlistPath) === FileFormats.dspl,
+            ),
+        );
     }
 
-    // A picture of the user can sit between the playlist and the cover that was chosen in Dopamine. The chosen cover wins.
-    private findCreatedImagePathBefore(sortedFilePaths: string[], playlistIndex: number): string | undefined {
-        const playlistPath: string = sortedFilePaths[playlistIndex];
+    /** All covers of a playlist, the one to show first: the newest that was chosen in Dopamine, otherwise a picture of the user. */
+    private getPlaylistImagePaths(playlistPath: string, filePaths: string[]): string[] {
+        const createdByDopamine: string[] = this.getImagePathsCreatedByDopamine(playlistPath, filePaths);
+        const playlistPathWithoutExtension: string = this.fileAccess.getPathWithoutExtension(playlistPath);
+        const picturesOfUser: string[] = filePaths.filter(
+            (x) =>
+                x.startsWith(playlistPathWithoutExtension) &&
+                this.fileValidator.isSupportedPlaylistImageFile(x) &&
+                this.fileAccess.getPathWithoutExtension(x) === playlistPathWithoutExtension,
+        );
 
-        for (let i = playlistIndex - 1; i >= 0 && this.isProposedPlaylistImagePathValid(playlistPath, sortedFilePaths[i]); i--) {
-            if (this.isImageCreatedByDopamine(playlistPath, sortedFilePaths[i])) {
-                return sortedFilePaths[i];
-            }
-        }
-
-        return undefined;
+        return [...this.sortNewestFirst(createdByDopamine), ...this.sortNewestFirst(picturesOfUser)];
     }
 
-    private isImageCreatedByDopamine(playlistPath: string, imagePath: string): boolean {
-        return PlaylistImagePath.isCreatedByDopamine(this.fileAccess.getPathWithoutExtension(playlistPath), imagePath);
-    }
-
-    private isProposedPlaylistImagePathValid(playlistPath: string, proposedPlaylistImagePath: string): boolean {
+    private getImagePathsCreatedByDopamine(playlistPath: string, filePaths: string[]): string[] {
         const playlistPathWithoutExtension: string = this.fileAccess.getPathWithoutExtension(playlistPath);
 
-        return (
-            proposedPlaylistImagePath != undefined &&
-            this.fileValidator.isSupportedPlaylistImageFile(proposedPlaylistImagePath) &&
-            proposedPlaylistImagePath.startsWith(playlistPathWithoutExtension)
-        );
+        return filePaths.filter((x) => PlaylistImagePath.isCreatedByDopamine(playlistPathWithoutExtension, x));
+    }
+
+    private sortNewestFirst(filePaths: string[]): string[] {
+        // Windows gives a copy the modification date of the original, and some network drives have no creation date.
+        const getDate = (filePath: string): number =>
+            Math.max(this.fileAccess.getDateCreatedInTicks(filePath), this.fileAccess.getDateModifiedInTicks(filePath));
+
+        return [...filePaths].sort((a, b) => getDate(b) - getDate(a));
     }
 
     public createPlaylist(playlistFolder: PlaylistFolderModel, playlistName: string): PlaylistModel {
@@ -145,14 +124,10 @@ export class PlaylistFileManager {
     }
 
     public async deletePlaylistAsync(playlist: PlaylistModel): Promise<void> {
-        await this.fileAccess.deleteFileIfExistsAsync(playlist.path);
-        await this.deletePlaylistImageAsync(playlist);
-    }
+        const filePaths: string[] = await this.getFilePathsNextToAsync(playlist.path);
 
-    private async deletePlaylistImageAsync(playlist: PlaylistModel): Promise<void> {
-        if (this.isImageCreatedByDopamine(playlist.path, playlist.imagePath)) {
-            await this.fileAccess.deleteFileIfExistsAsync(playlist.imagePath);
-        }
+        await this.fileAccess.deleteFileIfExistsAsync(playlist.path);
+        await this.deleteImagesOfGonePlaylistAsync(playlist.path, filePaths);
     }
 
     public async updatePlaylistAsync(playlist: PlaylistModel, newName: string, newImagePath: string): Promise<void> {
@@ -162,12 +137,52 @@ export class PlaylistFileManager {
             playlistPath = this.updatePlaylistPath(playlist, newName);
         }
 
-        // Copy before deleting: when the cover was not changed, the new image is the old one.
-        if (newImagePath !== Constants.emptyImage) {
-            this.createPlaylistImage(playlistPath, newImagePath);
+        await this.updatePlaylistImageAsync(playlist.path, playlistPath, newImagePath);
+    }
+
+    /** Gives a playlist its cover, after it is renamed from oldPlaylistPath to newPlaylistPath (the same if it kept its name). */
+    public async updatePlaylistImageAsync(oldPlaylistPath: string, newPlaylistPath: string, newImagePath: string): Promise<void> {
+        const filePaths: string[] = await this.getFilePathsNextToAsync(oldPlaylistPath);
+        const isSamePlaylist: boolean = newPlaylistPath === oldPlaylistPath;
+
+        if (isSamePlaylist && newImagePath === this.getPlaylistImagePaths(oldPlaylistPath, filePaths)[0]) {
+            return;
         }
 
-        await this.deletePlaylistImageAsync(playlist);
+        // The new image can be one of the old images, for example if the playlist is renamed. So it must be copied before these are deleted.
+        if (newImagePath !== Constants.emptyImage && !StringUtils.isNullOrWhiteSpace(newImagePath)) {
+            this.createPlaylistImage(newPlaylistPath, newImagePath);
+        }
+
+        if (isSamePlaylist) {
+            await this.deleteFilesAsync(this.getImagePathsCreatedByDopamine(oldPlaylistPath, filePaths));
+        } else {
+            await this.deleteImagesOfGonePlaylistAsync(oldPlaylistPath, filePaths);
+        }
+    }
+
+    private async getFilePathsNextToAsync(playlistPath: string): Promise<string[]> {
+        return await this.fileAccess.getFilesInDirectoryAsync(this.fileAccess.getDirectoryPath(playlistPath));
+    }
+
+    private async deleteImagesOfGonePlaylistAsync(playlistPath: string, filePaths: string[]): Promise<void> {
+        // Another playlist can have the same name ("Rock.m3u" and "Rock.dspl"). Then the covers belong to that one now.
+        const isNameStillUsed: boolean = filePaths.some(
+            (x) =>
+                x !== playlistPath &&
+                this.fileValidator.isSupportedPlaylistFile(x) &&
+                this.fileAccess.getPathWithoutExtension(x) === this.fileAccess.getPathWithoutExtension(playlistPath),
+        );
+
+        if (!isNameStillUsed) {
+            await this.deleteFilesAsync(this.getImagePathsCreatedByDopamine(playlistPath, filePaths));
+        }
+    }
+
+    private async deleteFilesAsync(filePaths: string[]): Promise<void> {
+        for (const filePath of filePaths) {
+            await this.fileAccess.deleteFileIfExistsAsync(filePath);
+        }
     }
 
     private updatePlaylistPath(playlist: PlaylistModel, newName: string): string {

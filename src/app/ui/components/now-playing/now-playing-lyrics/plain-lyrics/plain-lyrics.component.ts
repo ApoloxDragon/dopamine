@@ -7,13 +7,29 @@ import { LyricsModel } from '../../../../../services/lyrics/lyrics-model';
     templateUrl: './plain-lyrics.component.html',
     styleUrls: ['./plain-lyrics.component.scss'],
     encapsulation: ViewEncapsulation.None,
-    standalone: false
+    standalone: false,
 })
 export class PlainLyricsComponent {
     @Input() public lyrics: LyricsModel | undefined;
     @Input() public fontSize: number = 1.5;
+    @Input() public fontSizePx: number = 0;
+    @Input() public forceWhiteText: boolean = false;
+
+    public get lines(): string[] {
+        const text: string = this.lyrics?.plainText.trim() ?? '';
+
+        return text === '' ? [] : text.split(/\r\n?|\n/).map((line) => line.trim());
+    }
 
     public get fontSizeInVmin(): string {
-        return `${this.fontSize * 2}vmin`;
+        return `${Math.round(this.fontSize * 1.5 * 100) / 100}vmin`;
+    }
+
+    public get resolvedFontSize(): string {
+        if (this.fontSizePx > 0) {
+            return `${this.fontSizePx}px`;
+        }
+
+        return this.fontSizeInVmin;
     }
 }

@@ -4,6 +4,8 @@ import { MathExtensions } from '../../../common/math-extensions';
 import { IAudioPlayer } from './i-audio-player';
 import { TrackModel } from '../../track/track-model';
 import { PathUtils } from '../../../common/utils/path-utils';
+import { DecodedAudioSource } from '../decoded-audio-source';
+import { MidiSynthesisProgress } from '../midi/midi-synthesis-progress';
 import { SettingsBase } from '../../../common/settings/settings.base';
 import { AudioEqualizer } from './audio-equalizer';
 import { EqualizerServiceBase } from '../../equalizer/equalizer.service.base';
@@ -33,8 +35,12 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
     private _crossfadeId = 0;
     private _isPaused = false;
     private _playRequestId = 0;
+    private _isLoading = false;
+    private _preloadRequestId = 0;
 
     private _preloadedTrack?: TrackModel;
+    // What preloadNext() asked for while the preloaded track was already audible. Needed when that crossfade is cancelled.
+    private _deferredPreload?: { track: TrackModel | undefined };
 
     private _playbackFinished = new Subject<void>();
     private _playbackFailed = new Subject<string>();
@@ -129,11 +135,25 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
         this.stopInternal();
 
         const playRequestId: number = ++this._playRequestId;
-        const path = PathUtils.createPlayableAudioFilePath(track.path);
-        this._currentAudio.src = path;
+        let path = PathUtils.createPlayableAudioFilePath(track.path);
+        MidiSynthesisProgress.waitFor(path);
         this._isPaused = false;
         // It belonged to the previous track. Without a next one (last song, repeat one) nothing would replace it.
         this._preloadedTrack = undefined;
+
+        if (DecodedAudioSource.mayNeedDecoding(path)) {
+            this._isLoading = true;
+            path = await DecodedAudioSource.resolveAsync(path);
+
+            if (playRequestId !== this._playRequestId) {
+                // A newer track was requested, or playback was stopped, while this one was decoding.
+                return;
+            }
+
+            this._isLoading = false;
+        }
+
+        this._currentAudio.src = path;
 
         try {
             await this._audioContext.resume();
@@ -167,7 +187,15 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
     }
 
     public async startPausedAsync(track: TrackModel, skipSeconds: number): Promise<void> {
-        await this.playAsync(track);
+        const started: Promise<void> = this.playAsync(track);
+        const playRequestId: number = this._playRequestId;
+        await started;
+
+        if (playRequestId !== this._playRequestId) {
+            // A newer track was requested, or playback was stopped, while this one was starting.
+            return;
+        }
+
         await this.skipToSecondsAsync(skipSeconds);
         this.pause();
     }
@@ -187,6 +215,12 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
     }
 
     public async resumeAsync(): Promise<void> {
+        if (this._isLoading) {
+            // The track will start playing once decoding completes.
+            this._isPaused = false;
+            return;
+        }
+
         await this._audioContext.resume();
 
         if (this._isPaused && this._isCrossfading) {
@@ -205,6 +239,7 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
             // Go on with the current track. The watcher starts the crossfade again.
             this.cancelCrossfade();
             this.startCrossfadeWatcher();
+            this.applyDeferredPreload();
         }
 
         await this._currentAudio.play();
@@ -212,11 +247,15 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
     }
 
     public stop(): void {
+        MidiSynthesisProgress.waitFor(undefined);
         this.stopInternal();
     }
 
     private stopInternal(): void {
         this._playRequestId++;
+        this._preloadRequestId++;
+        this._deferredPreload = undefined;
+        this._isLoading = false;
 
         if (this._crossfadeTimer !== undefined && this._crossfadeTimer !== null) {
             clearInterval(this._crossfadeTimer);
@@ -243,6 +282,13 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
         this._nextAudio.playbackRate = rate;
     }
 
+    public readonly canPreservePitch: boolean = true;
+
+    public setPreservesPitch(preservesPitch: boolean): void {
+        this._currentAudio.preservesPitch = preservesPitch;
+        this._nextAudio.preservesPitch = preservesPitch;
+    }
+
     public async skipToSecondsAsync(seconds: number): Promise<void> {
         const hasEnded: boolean = this._currentAudio.ended;
 
@@ -257,6 +303,7 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
             // The user wants to hear the current track. The watcher starts the crossfade again when it is time.
             this.cancelCrossfade();
             this.startCrossfadeWatcher();
+            this.applyDeferredPreload();
         }
 
         this._currentAudio.currentTime = seconds;
@@ -270,12 +317,57 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
         }
     }
 
-    public preloadNext(track: TrackModel): void {
-        this._preloadedTrack = track;
+    public preloadNext(track: TrackModel | undefined): void {
+        if (this._isCrossfading) {
+            // The preloaded track is already audible.
+            this._deferredPreload = { track };
+            return;
+        }
+
+        if (this._isStartingNext) {
+            // The track that is starting is not the next one anymore.
+            this.cancelCrossfade();
+            this.startCrossfadeWatcher();
+        }
+
+        const preloadRequestId: number = ++this._preloadRequestId;
+
+        if (track == undefined) {
+            this._preloadedTrack = undefined;
+            return;
+        }
 
         const path = PathUtils.createPlayableAudioFilePath(track.path);
-        this._nextAudio.src = path;
-        this._nextAudio.load();
+
+        const load = (playablePath: string): void => {
+            this._preloadedTrack = track;
+            this._nextAudio.src = playablePath;
+            this._nextAudio.load();
+        };
+
+        if (!DecodedAudioSource.mayNeedDecoding(path)) {
+            load(path);
+            return;
+        }
+
+        // Only mark the track as preloaded once it's decoded, so we don't crossfade into the previous source.
+        this._preloadedTrack = undefined;
+
+        void DecodedAudioSource.resolveAsync(path).then((playablePath) => {
+            if (preloadRequestId === this._preloadRequestId) {
+                load(playablePath);
+            }
+        });
+    }
+
+    // The crossfade into the preloaded track was cancelled: a next track that was chosen meanwhile replaces it.
+    private applyDeferredPreload(): void {
+        const deferredPreload = this._deferredPreload;
+        this._deferredPreload = undefined;
+
+        if (deferredPreload != undefined) {
+            this.preloadNext(deferredPreload.track);
+        }
     }
 
     public fadeAsync(level: number, durationMs: number): Promise<void> {
@@ -331,6 +423,8 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
             this._isStartingNext = false;
             this._preloadedTrack = undefined;
             this.logger.error(e, 'Failed to play preloaded track', 'CrossfadeAudioPlayer', 'beginCrossfadeAsync');
+            // Lets the current track report that it finished
+            this._isCrossfading = false;
             return;
         }
 
@@ -389,6 +483,7 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
 
         const finishedTrack = this._preloadedTrack;
         this._preloadedTrack = undefined;
+        this._deferredPreload = undefined;
         this._isCrossfading = false;
 
         // Before telling the others: they may stop playback at once, which must also stop the watcher.

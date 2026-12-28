@@ -10,6 +10,8 @@ import { DatabaseFactory } from '../database-factory';
 import { DatabaseMigrator } from '../database-migrator';
 import { Migration } from '../migration';
 import { ListeningSessionRepository } from './listening-session-repository';
+import { ExcludedFolder } from '../entities/excluded-folder';
+import { FolderRepository } from './folder-repository';
 import { LikedRepository } from './liked-repository';
 import { TrackRepository } from './track-repository';
 
@@ -147,6 +149,11 @@ describe('Schema repair', () => {
         const factory: DatabaseFactory = { create: (): any => database } as DatabaseFactory;
         expect(new TrackRepository(factory).getVisibleTracks()).toHaveLength(5);
         expect(() => new LikedRepository(factory).getAll('album')).not.toThrow();
+        const folders: FolderRepository = new FolderRepository(factory);
+        const numberOfExcludedFolders: number = folders.getExcludedFolders()!.length;
+        folders.addExcludedFolder(new ExcludedFolder(1, "/music/it's 'excluded'"));
+        folders.addExcludedFolder(new ExcludedFolder(1, "/music/it's 'excluded'"));
+        expect(folders.getExcludedFolders()).toHaveLength(numberOfExcludedFolders + 1);
         expect(() => new ListeningSessionRepository(factory).deleteAllSessions()).not.toThrow();
     };
 
@@ -169,16 +176,37 @@ describe('Schema repair', () => {
 
         migrate(database);
 
-        expect(version(database)).toBe(18);
+        expect(version(database)).toBe(19);
         expect(errors).toEqual([]);
         expect(warnings).toEqual([]);
         addUserData(database);
         expectWorks(database);
     });
 
-    it('does not write to our own database at 18', () => {
+    it('adds the excluded folders to our own database at 18 (3.4.1), and nothing else', () => {
         const database = open();
         apply(database, 1, 18);
+        addUserData(database);
+        database.exec(`
+            UPDATE Track SET Path = '/music/album.flac|3', AudioPath = '/music/album.flac', CuePath = '/music/album.cue', CueStartMs = 5, CueEndMs = 9 WHERE TrackID = 1;
+            INSERT INTO Liked (Kind, Key, Value, LikedAtMs) VALUES ('artist', 'x', -1, 5);
+            INSERT INTO ListeningSession (TrackPath, ListenedMs, EndReason) VALUES ('/music/album.flac|3', 60000, 2);
+            INSERT INTO ListeningSegment (ListeningSessionID, FromMs, ToMs) VALUES (1, 0, 60000);`);
+        const before = readRows(database);
+
+        migrate(database);
+
+        expect(version(database)).toBe(19);
+        expect(errors).toEqual([]);
+        expect(warnings).toEqual([]);
+        expect(readSchema(database)).toEqual(readSchema(createNew()));
+        expect(readRows(database)).toEqual({ ...before, ExcludedFolder: [] });
+        expectWorks(database);
+    });
+
+    it('does not write to our own database at 19', () => {
+        const database = open();
+        apply(database, 1, 19);
         addUserData(database);
         const before = database.serialize();
 
@@ -195,7 +223,7 @@ describe('Schema repair', () => {
 
         migrate(database);
 
-        expect(version(database)).toBe(18);
+        expect(version(database)).toBe(19);
         expect(warnings).toEqual([]);
         expect(readSchema(database)).toEqual(readSchema(createNew()));
         expectRowsIntact(database, before);
@@ -205,19 +233,17 @@ describe('Schema repair', () => {
     it.each([
         ['official 3.1.0, at 15', createOfficial31],
         ['official 3.1.0 that our 3.4.0 took to 18', createDamagedBy340],
-    ])('repairs %s, and keeps what is only in the official one', (_, create) => {
+    ])('repairs %s, and keeps the folders that were excluded there', (_, create) => {
         const database = create();
         const before = readRows(database);
 
         migrate(database);
 
-        expect(version(database)).toBe(18);
+        expect(version(database)).toBe(19);
         expect(errors).toEqual([]);
         expect(warnings).toHaveLength(1);
-        const { ExcludedFolder, ...ours } = readSchema(database);
-        ours.indexes = ours.indexes.filter((x) => !x.startsWith('ExcludedFolder.'));
-        expect(ExcludedFolder).toHaveLength(3);
-        expect(ours).toEqual(readSchema(createNew()));
+        expect(readSchema(database)).toEqual(readSchema(createNew()));
+        expect(before.ExcludedFolder).toHaveLength(1);
         expectRowsIntact(database, before);
         expectWorks(database);
     });
@@ -248,9 +274,25 @@ describe('Schema repair', () => {
         expectWorks(database);
     });
 
+    it('adds only the excluded folders when a later version has everything else', () => {
+        const database = open();
+        apply(database, 1, 18);
+        addUserData(database);
+        database.pragma('user_version = 40');
+        const before = readRows(database);
+
+        migrate(database);
+
+        expect(version(database)).toBe(40);
+        expect(errors).toEqual([]);
+        expect(warnings).toEqual(['Database (v40) misses: ExcludedFolder. Adding.']);
+        expect(readRows(database)).toEqual({ ...before, ExcludedFolder: [] });
+        expectWorks(database);
+    });
+
     it('adds every table, column and index of our migrations', () => {
         const database = createOfficial30();
-        database.pragma('user_version = 18');
+        database.pragma('user_version = 19');
 
         migrate(database);
 
@@ -272,6 +314,7 @@ describe('Schema repair', () => {
 
     it('undoes everything when it fails halfway, and succeeds at a later start', () => {
         const database = createDamagedBy340();
+        apply(database, 19, 19);
         // The columns can be added, but then the index can't: SQLite does not allow the name of a table.
         database.exec('CREATE TABLE TrackAudioPathIndex (Id INTEGER);');
         const schemaBefore = readSchema(database);
@@ -281,7 +324,7 @@ describe('Schema repair', () => {
 
         expect(errors).toEqual(['Could not repair the database: there is already a table named TrackAudioPathIndex']);
         expect(database.inTransaction).toBe(false);
-        expect(version(database)).toBe(18);
+        expect(version(database)).toBe(19);
         expect(readSchema(database)).toEqual(schemaBefore);
         expectRowsIntact(database, before);
 
@@ -293,23 +336,30 @@ describe('Schema repair', () => {
     });
 
     it('does not stop the startup when another program locks the database', () => {
-        createDamagedBy340();
+        const damaged = createDamagedBy340();
+        const before = readRows(damaged);
         const other = open();
         other.exec('BEGIN IMMEDIATE;');
         const database = open({ timeout: 20 });
 
         expect(() => migrate(database)).not.toThrow();
 
-        expect(errors).toEqual(['Could not repair the database: database is locked']);
+        expect(errors).toEqual([
+            'Could not perform migration: Migration19: database is locked',
+            'Could not repair the database: database is locked',
+        ]);
+        expect(version(database)).toBe(18);
         other.exec('ROLLBACK;');
         migrate(database);
-        expect(errors).toHaveLength(1);
+        expect(errors).toHaveLength(2);
+        expect(version(database)).toBe(19);
+        expectRowsIntact(database, before);
         expectWorks(database);
     });
 
     it('does not stop the startup when there is no Track table', () => {
         const database = open();
-        database.pragma('user_version = 18');
+        database.pragma('user_version = 19');
 
         expect(() => migrate(database)).not.toThrow();
 
@@ -335,10 +385,43 @@ describe('Schema repair', () => {
             delete before.TrackAudioPathIndex;
             migrate(database);
 
-            expect(version(database)).toBe(18);
+            expect(version(database)).toBe(19);
             expect(errors).toHaveLength(1);
             expect(readSchema(database)).toEqual(readSchema(createNew()));
             expectRowsIntact(database, before);
+            expectWorks(database);
+        });
+
+        it('also when it is the excluded folders, the last one', () => {
+            const database = open();
+            apply(database, 1, 18);
+            addUserData(database);
+            const before = readRows(database);
+            const failing = {
+                get inTransaction(): boolean {
+                    return database.inTransaction;
+                },
+                prepare: (sql: string): any => {
+                    if (sql === 'PRAGMA user_version = 19;') {
+                        throw new Error('disk I/O error');
+                    }
+
+                    return database.prepare(sql);
+                },
+            };
+
+            expect(() => migrate(failing)).not.toThrow();
+
+            expect(errors).toEqual(['Could not perform migration: Migration19: disk I/O error']);
+            expect(version(database)).toBe(18);
+            expect(database.inTransaction).toBe(false);
+            expect(readRows(database)).toEqual(before);
+
+            migrate(database);
+
+            expect(version(database)).toBe(19);
+            expect(errors).toHaveLength(1);
+            expect(readRows(database)).toEqual({ ...before, ExcludedFolder: [] });
             expectWorks(database);
         });
 

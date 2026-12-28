@@ -4,6 +4,7 @@ import { SettingsBase } from '../../../common/settings/settings.base';
 import { EqualizerServiceBase } from '../../equalizer/equalizer.service.base';
 import { Logger } from '../../../common/logger';
 import { TrackModel } from '../../track/track-model';
+import { DecodedAudioSource } from '../decoded-audio-source';
 
 // The end of a song is what starts the next one, repeats it, counts it and scrobbles it. The player has two <audio> elements
 // that swap roles with every crossfade, and the end must be noticed on whichever one is playing.
@@ -59,6 +60,8 @@ describe('CrossfadeAudioPlayer', () => {
 
     beforeEach(async () => {
         jest.useFakeTimers();
+        // The files don't exist.
+        jest.spyOn(DecodedAudioSource, 'resolveAsync').mockImplementation((url: string) => Promise.resolve(url));
         FakeAudio.all = [];
         globals.Audio = FakeAudio;
         globals.AudioContext = function () {
@@ -93,6 +96,7 @@ describe('CrossfadeAudioPlayer', () => {
 
     afterEach(() => {
         jest.useRealTimers();
+        jest.restoreAllMocks();
         Object.assign(globals, original);
     });
 
@@ -399,6 +403,77 @@ describe('CrossfadeAudioPlayer', () => {
 
             expect(first.play).not.toHaveBeenCalled();
             expect([finished, started]).toEqual([0, [next]]);
+        });
+
+        describe('and the queue, shuffle or loop mode changes', () => {
+            const other = track('/music/other.flac');
+
+            it.each([undefined, other])('should not go on with the old next song while it is still starting (new one: %p)', async (chosen) => {
+                const pending = pendingPlay(second);
+                await startCrossfade();
+
+                player.preloadNext(chosen);
+                pending.resolve();
+                await jest.advanceTimersByTimeAsync(20000);
+
+                expect(started).toEqual(chosen === undefined ? [] : [other]);
+                expect(logError).not.toHaveBeenCalled();
+
+                if (chosen === undefined) {
+                    expect(player.getAudio()).toBe(first);
+                    first.onended?.();
+                    expect(finished).toBe(1);
+                }
+            });
+
+            it.each([
+                ['pausing and resuming', undefined],
+                ['pausing and resuming', other],
+                ['seeking back', undefined],
+                ['seeking back', other],
+            ])('should forget the old next song when %s ends the fade it was in (new one: %p)', async (how, chosen) => {
+                await startCrossfade();
+                player.preloadNext(chosen);
+
+                if (how === 'seeking back') {
+                    await player.skipToSecondsAsync(10);
+                    first.currentTime = first.duration - 1;
+                } else {
+                    player.pause();
+                    await player.resumeAsync();
+                }
+                await jest.advanceTimersByTimeAsync(20000);
+
+                expect(started).toEqual(chosen === undefined ? [] : [other]);
+            });
+
+            it('should finish a fade that goes on, and not remember the change for a later one', async () => {
+                await startCrossfade();
+                player.preloadNext(other);
+                await jest.advanceTimersByTimeAsync(5000);
+                expect(started).toEqual([next]);
+
+                const third = track('/music/third.flac');
+                player.preloadNext(third);
+                second.currentTime = second.duration - 1;
+                await jest.advanceTimersByTimeAsync(500);
+                await player.skipToSecondsAsync(10);
+                second.currentTime = second.duration - 1;
+                await jest.advanceTimersByTimeAsync(20000);
+                expect(started).toEqual([next, third]);
+            });
+        });
+
+        it('should not pause or move a newer song when the song to start paused was replaced while it was loading', async () => {
+            let loaded: (url: string) => void = () => {};
+            jest.spyOn(DecodedAudioSource, 'resolveAsync').mockReturnValueOnce(new Promise((resolve) => (loaded = resolve)));
+
+            const restored: Promise<void> = player.startPausedAsync(track('/music/restored.flac'), 42);
+            await player.playAsync(track('/music/clicked.flac'));
+            loaded('file:////music/restored.flac');
+            await restored;
+
+            expect([player.isPaused, first.currentTime, first.src]).toEqual([false, 0, 'file:////music/clicked.flac']);
         });
 
         it('should wait when paused twice during the fade', async () => {

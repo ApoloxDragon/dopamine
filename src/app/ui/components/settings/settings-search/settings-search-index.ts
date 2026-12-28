@@ -57,7 +57,8 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
     entry('settings', 0, 'tracklist', ['compact-tracklist-view', 'compact-total-duration'], ['song list', 'compact', 'dense']),
     entry('settings', 0, 'title-bar', ['use-system-title-bar'], ['window', 'frame', 'decorations', 'titlebar']),
     entry('settings', 0, 'language', ['choose-language', 'add-more-languages'], ['translation', 'locale']),
-    entry('settings', 0, 'text-size', ['choose-text-size'], ['font', 'zoom', 'bigger', 'smaller', 'scale']),
+    entry('settings', 0, 'text-size', ['choose-text-size'], ['font', 'bigger', 'smaller', 'scale']),
+    entry('settings', 0, 'zoom', ['choose-zoom'], ['zoom', 'scale', 'bigger', 'smaller', 'magnify', 'whole interface', 'display']),
     entry(
         'settings',
         0,
@@ -73,13 +74,7 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
         ['seek bar', 'waveform', 'volume bar'],
     ),
     entry('settings', 0, 'audio-visualizer', ['show-audio-visualizer'], ['spectrum', 'visualiser', 'fps', 'frame rate']),
-    entry(
-        'settings',
-        0,
-        'lyrics',
-        ['show-rich-lyrics', 'rich-lyric-size', 'rich-lyric-count'],
-        ['lyrics size', 'karaoke', 'synced lyrics'],
-    ),
+    entry('settings', 0, 'lyrics', ['rich-lyric-size'], ['lyrics size', 'karaoke', 'synced lyrics']),
 
     // Settings, Behavior
     entry(
@@ -96,15 +91,27 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
     ),
     entry('settings', 1, 'dock', ['show-album-art-on-dock-icon'], ['macos', 'icon'], 'darwin'),
     entry('settings', 1, 'follow-song', ['jump-to-playing-song'], ['current song', 'scroll to song']),
-    entry('settings', 1, 'scrolling', ['remember-scroll-position'], ['scroll position']),
+    entry(
+        'settings',
+        1,
+        'scrolling',
+        ['remember-scroll-position', 'remember-scroll-position-after-restart'],
+        ['scroll position', 'restart'],
+    ),
     entry('settings', 1, 'tracklist', ['play-on-single-click'], ['song list', 'click', 'double click', 'single click']),
-    entry('settings', 1, 'rating', ['show-rating', 'save-rating-to-audio-files'], ['stars', 'tags']),
+    entry(
+        'settings',
+        1,
+        'rating',
+        ['show-rating', 'save-rating-to-audio-files', 'write-all-ratings-to-files'],
+        ['stars', 'tags', 'write all ratings'],
+    ),
     entry(
         'settings',
         1,
         'love',
-        ['show-love', 'smart-shuffle', 'continuous-play'],
-        ['like', 'dislike', 'thumbs', 'heart', 'shuffle', 'autoplay', 'radio'],
+        ['show-love', 'skip-unloved-tracks', 'smart-shuffle', 'continuous-play'],
+        ['like', 'dislike', 'thumbs', 'heart', 'shuffle', 'autoplay', 'radio', 'skip disliked'],
     ),
     entry(
         'settings',
@@ -165,7 +172,7 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
         'settings',
         3,
         'download-title',
-        ['download-missing-album-covers', 'download-artist-images', 'download-lyrics-online'],
+        ['download-missing-album-covers', 'download-artist-images', 'download-artist-information', 'download-lyrics-online'],
         ['covers', 'artwork', 'pictures', 'lyrics', 'internet'],
     ),
     entry(
@@ -179,8 +186,8 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
         'settings',
         3,
         'last-fm',
-        ['download-artist-information-from-lastfm', 'enable-last-fm-scrobbling', 'scrobble-short-tracks-to-last-fm'],
-        ['lastfm', 'last.fm', 'scrobble', 'scrobbling', 'biography', 'account'],
+        ['enable-last-fm-scrobbling', 'scrobble-short-tracks-to-last-fm', 'api-key'],
+        ['lastfm', 'last.fm', 'scrobble', 'scrobbling', 'short songs', 'biography', 'account', 'api key'],
     ),
     entry(
         'settings',
@@ -220,6 +227,8 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
             'home server',
             'reconnect',
             'mount',
+            'exclude folder',
+            'exclude subfolder',
         ],
     ),
     entry(

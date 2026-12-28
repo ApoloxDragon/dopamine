@@ -1,4 +1,4 @@
-import { Component, Input, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from '@angular/core';
+import { Component, ElementRef, Input, OnDestroy, OnInit, Optional, ViewChild, ViewEncapsulation } from '@angular/core';
 import { MatMenuTrigger } from '@angular/material/menu';
 import { Subscription } from 'rxjs';
 import { PlaybackStarted } from '../../../services/playback/playback-started';
@@ -14,6 +14,11 @@ import { CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { SettingsBase } from '../../../common/settings/settings.base';
 import { AddToPlaylistMenu } from '../add-to-playlist-menu';
+import { DialogServiceBase } from '../../../services/dialog/dialog.service.base';
+import { FileServiceBase } from '../../../services/file/file.service.base';
+import { Router } from '@angular/router';
+import { MatDrawer } from '@angular/material/sidenav';
+import { PlaybackQueueDockService } from '../../../services/playback-queue-dock/playback-queue-dock.service';
 
 @Component({
     selector: 'app-playback-queue',
@@ -27,6 +32,10 @@ import { AddToPlaylistMenu } from '../add-to-playlist-menu';
 export class PlaybackQueueComponent implements OnInit, OnDestroy {
     private subscription: Subscription = new Subscription();
     private _shouldShowList: boolean = false;
+    // Must match the duration of the fade out animation
+    private static readonly highlightDurationMilliseconds: number = 2500;
+    private highlightTimeoutId: ReturnType<typeof setTimeout> | undefined;
+    private highlightedTracks: Set<TrackModel> = new Set();
 
     public constructor(
         public playbackService: PlaybackService,
@@ -37,7 +46,15 @@ export class PlaybackQueueComponent implements OnInit, OnDestroy {
         private navigationService: NavigationServiceBase,
         private searchService: SearchServiceBase,
         public settings: SettingsBase,
+        private dockService: PlaybackQueueDockService,
+        private router: Router,
+        private fileService: FileServiceBase,
+        private dialogService: DialogServiceBase,
+        @Optional() private drawer: MatDrawer | null,
     ) {}
+
+    @Input()
+    public isDocked: boolean = false;
 
     @ViewChild('trackContextMenuAnchor', { read: MatMenuTrigger, static: false })
     public trackContextMenu: MatMenuTrigger;
@@ -45,10 +62,29 @@ export class PlaybackQueueComponent implements OnInit, OnDestroy {
     @ViewChild(CdkVirtualScrollViewport)
     public viewPort: CdkVirtualScrollViewport;
 
-    @Input()
-    public showTitle: boolean = true;
+    // Focuses the search box as soon as it appears
+    @ViewChild('searchInput')
+    public set searchInput(input: ElementRef<HTMLInputElement> | undefined) {
+        input?.nativeElement.focus();
+    }
 
     public searchText: string = '';
+    public isSearchShown: boolean = false;
+    public isDropTarget: boolean = false;
+
+    public get canPin(): boolean {
+        // Only the collection and now playing have a place to pin the queue to
+        return !this.isDocked && (this.router.url.startsWith('/collection') || this.router.url.startsWith('/nowplaying'));
+    }
+
+    public pin(): void {
+        this.dockService.pin();
+        void this.drawer?.close();
+    }
+
+    public unpin(): void {
+        this.dockService.unpin();
+    }
 
     public get shouldShowList(): boolean {
         return this._shouldShowList;
@@ -76,6 +112,20 @@ export class PlaybackQueueComponent implements OnInit, OnDestroy {
         });
     }
 
+    public toggleSearch(): void {
+        if (this.isSearchShown) {
+            this.closeSearch();
+        } else {
+            this.isSearchShown = true;
+        }
+    }
+
+    public closeSearch(): void {
+        // A closed search box must not keep filtering the queue
+        this.clearSearchText();
+        this.isSearchShown = false;
+    }
+
     public get hasSearchText(): boolean {
         return !StringUtils.isNullOrWhiteSpace(this.searchText);
     }
@@ -86,6 +136,7 @@ export class PlaybackQueueComponent implements OnInit, OnDestroy {
 
     public ngOnDestroy(): void {
         this.subscription.unsubscribe();
+        clearTimeout(this.highlightTimeoutId);
     }
 
     public ngOnInit(): void {
@@ -104,14 +155,77 @@ export class PlaybackQueueComponent implements OnInit, OnDestroy {
                 // with the drawer open, fixes drawing of all items in the list. This hack is an automatic workaround.
                 // I'm honestly very sick if this. Angular updates and deprecates their versions so quickly, forcing us to upgrade.
                 // But with each upgrade, something major breaks. I'm wasting countless days/weeks on such issues.
-                this._shouldShowList = false;
-                setTimeout(() => {
-                    this._shouldShowList = true;
-                }, 250);
-
-                this.selectionWatcher.initialize(this.playbackService.playbackQueue.tracks);
+                this.refreshList();
             }),
         );
+
+        // A docked queue is not opened through the drawer, so nothing requests a refresh for it.
+        if (this.isDocked) {
+            this.refreshList();
+        }
+    }
+
+    public onDragOver(event: DragEvent): void {
+        if (event.dataTransfer?.types.includes('Files')) {
+            event.preventDefault();
+            this.isDropTarget = true;
+        }
+    }
+
+    public onDragLeave(event: DragEvent): void {
+        // Also fires when moving between children of the queue
+        if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
+            this.isDropTarget = false;
+        }
+    }
+
+    public async onDropAsync(event: DragEvent): Promise<void> {
+        this.isDropTarget = false;
+
+        if (!event.dataTransfer?.types.includes('Files')) {
+            return;
+        }
+
+        // Stops the window from replacing the queue with the dropped files
+        event.preventDefault();
+        event.stopPropagation();
+
+        const previousNumberOfTracks: number = this.playbackService.playbackQueue.tracks.length;
+
+        await this.fileService.addDroppedFilesToQueueAsync(Array.from(event.dataTransfer.files));
+        this.selectionWatcher.initialize(this.playbackService.playbackQueue.tracks);
+
+        if (this.playbackService.playbackQueue.tracks.length > previousNumberOfTracks) {
+            this.scrollToAddedTracks(previousNumberOfTracks);
+            this.highlightTracks(this.playbackService.playbackQueue.tracks.slice(previousNumberOfTracks));
+        }
+    }
+
+    public isHighlighted(track: TrackModel): boolean {
+        return this.highlightedTracks.has(track);
+    }
+
+    private highlightTracks(tracks: TrackModel[]): void {
+        clearTimeout(this.highlightTimeoutId);
+        this.highlightedTracks = new Set(tracks);
+        this.highlightTimeoutId = setTimeout(() => this.highlightedTracks.clear(), PlaybackQueueComponent.highlightDurationMilliseconds);
+    }
+
+    private scrollToAddedTracks(firstAddedTrackIndex: number): void {
+        // A search filter could hide the added tracks
+        this.clearSearchText();
+
+        // Waits until the list contains the added tracks
+        setTimeout(() => this.viewPort?.scrollToIndex(firstAddedTrackIndex, 'smooth'));
+    }
+
+    private refreshList(): void {
+        this._shouldShowList = false;
+        setTimeout(() => {
+            this._shouldShowList = true;
+        }, 250);
+
+        this.selectionWatcher.initialize(this.playbackService.playbackQueue.tracks);
     }
 
     public setSelectedTracks(event: MouseEvent, trackToSelect: TrackModel): void {
@@ -124,6 +238,14 @@ export class PlaybackQueueComponent implements OnInit, OnDestroy {
 
     public onRemoveFromQueue(): void {
         this.playbackService.removeFromQueue(this.selectionWatcher.selectedItems);
+    }
+
+    public async onShowInformationAsync(): Promise<void> {
+        const tracks: TrackModel[] = this.selectionWatcher.selectedItems;
+
+        if (tracks.length > 0) {
+            await this.dialogService.showTrackInformationAsync(tracks[0]);
+        }
     }
 
     public clearQueue(): void {

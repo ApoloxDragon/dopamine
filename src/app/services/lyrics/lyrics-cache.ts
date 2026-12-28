@@ -15,6 +15,9 @@ interface CachedLyrics {
     /** Synced lyrics: the lines and when each starts (seconds). Left out for plain lyrics. */
     lines?: string[];
     times?: number[];
+    /** Field names of the official app (3.1.0). Only read, so lyrics saved by it still show as synced. */
+    textLines?: string[];
+    startTimeStamps?: number[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -44,8 +47,18 @@ export class LyricsCache {
                 }
 
                 if (this.isCachedLyrics(entry) && !StringUtils.isNullOrWhiteSpace(entry.text)) {
-                    return this.isSynced(entry.lines, entry.times)
-                        ? LyricsModel.timed(track, entry.sourceName, LyricsSourceType.online, entry.text, entry.lines!, entry.times!)
+                    const lines: unknown = entry.lines ?? entry.textLines;
+                    const times: unknown = entry.times ?? entry.startTimeStamps;
+
+                    return this.isSynced(lines, times)
+                        ? LyricsModel.timed(
+                              track,
+                              entry.sourceName,
+                              LyricsSourceType.online,
+                              entry.text,
+                              lines as string[],
+                              times as number[],
+                          )
                         : LyricsModel.plain(track, entry.sourceName, LyricsSourceType.online, entry.text);
                 }
             }
@@ -73,7 +86,10 @@ export class LyricsCache {
             const cachePath = paths.readable;
             await this.fileAccess.createFullDirectoryPathIfDoesNotExistAsync(this.fileAccess.getDirectoryPath(cachePath));
             const tempPath = `${cachePath}.${randomBytes(8).toString('hex')}.tmp`;
-            const entry: CachedLyrics = { sourceName: lyrics.sourceName, text: lyrics.plainText };
+            const entry: CachedLyrics = {
+                sourceName: lyrics.sourceName,
+                text: lyrics.plainText,
+            };
 
             // Without these, synced lyrics were only synced the first time (unless an .lrc could be saved next to the song).
             if (this.isSynced(lyrics.textLines, lyrics.startTimeStamps)) {

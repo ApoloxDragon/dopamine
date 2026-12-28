@@ -33,7 +33,16 @@ describe('PlainLyricsComponent', () => {
 
         const lyricsElement: HTMLDivElement = fixture.nativeElement.querySelector('.app-plain-lyrics');
 
-        expect(component.fontSizeInVmin).toEqual('4vmin');
-        expect(lyricsElement.textContent).toEqual('line one\nline two');
+        expect(component.fontSizeInVmin).toEqual('3vmin');
+        expect(component.resolvedFontSize).toEqual('3vmin');
+        const lines: string[] = Array.from(lyricsElement.querySelectorAll('.app-plain-lyrics__line')).map((x) => x.textContent ?? '');
+        expect(lines).toEqual(['line one', 'line two']);
+    });
+
+    it('should use a fixed font size when fontSizePx is configured', () => {
+        component.fontSize = 1.4;
+        component.fontSizePx = 18;
+
+        expect(component.resolvedFontSize).toEqual('18px');
     });
 });

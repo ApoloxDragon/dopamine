@@ -131,6 +131,15 @@ export class Settings implements SettingsBase {
         this.set('useSystemTitleBar', v);
     }
 
+    // zoomPercentage
+    public get zoomPercentage(): number {
+        return this.get<number>('zoomPercentage');
+    }
+
+    public set zoomPercentage(v: number) {
+        this.set('zoomPercentage', v);
+    }
+
     // fontSize
     public get fontSize(): number {
         return this.get<number>('fontSize');
@@ -264,6 +273,24 @@ export class Settings implements SettingsBase {
 
     public set albumsRightPaneWidthPercent(v: number) {
         this.set('albumsRightPaneWidthPercent', v);
+    }
+
+    // pinPlaybackQueue
+    public get pinPlaybackQueue(): boolean {
+        return this.get<boolean>('pinPlaybackQueue');
+    }
+
+    public set pinPlaybackQueue(v: boolean) {
+        this.set('pinPlaybackQueue', v);
+    }
+
+    // playbackQueuePaneWidthPercent
+    public get playbackQueuePaneWidthPercent(): number {
+        return this.get<number>('playbackQueuePaneWidthPercent');
+    }
+
+    public set playbackQueuePaneWidthPercent(v: number) {
+        this.set('playbackQueuePaneWidthPercent', v);
     }
 
     // foldersLeftPaneWidthPercent
@@ -743,6 +770,15 @@ export class Settings implements SettingsBase {
         this.set('tracksPageColumnsOrder', v);
     }
 
+    // lastFmApiKey
+    public get lastFmApiKey(): string {
+        return this.get<string>('lastFmApiKey');
+    }
+
+    public set lastFmApiKey(v: string) {
+        this.set('lastFmApiKey', v);
+    }
+
     // lastFmUsername
     public get lastFmUsername(): string {
         return this.get<string>('lastFmUsername');
@@ -750,15 +786,6 @@ export class Settings implements SettingsBase {
 
     public set lastFmUsername(v: string) {
         this.set('lastFmUsername', v);
-    }
-
-    // lastFmPassword
-    public get lastFmPassword(): string {
-        return this.get<string>('lastFmPassword');
-    }
-
-    public set lastFmPassword(v: string) {
-        this.set('lastFmPassword', v);
     }
 
     // lastFmSessionKey
@@ -797,6 +824,15 @@ export class Settings implements SettingsBase {
         this.set('showLove', v);
     }
 
+    // skipUnlovedTracks
+    public get skipUnlovedTracks(): boolean {
+        return this.get<boolean>('skipUnlovedTracks');
+    }
+
+    public set skipUnlovedTracks(v: boolean) {
+        this.set('skipUnlovedTracks', v);
+    }
+
     // showAlbumOnNowPlayingPage
     public get showAlbumOnNowPlayingPage(): boolean {
         const showAlbumOnNowPlayingPage: boolean | undefined = this.get<boolean | undefined>('showAlbumOnNowPlayingPage');
@@ -818,13 +854,13 @@ export class Settings implements SettingsBase {
         this.set('showYearOnNowPlayingPage', v);
     }
 
-    // downloadArtistInformationFromLastFm
-    public get downloadArtistInformationFromLastFm(): boolean {
-        return this.get<boolean>('downloadArtistInformationFromLastFm');
+    // downloadArtistInformation
+    public get downloadArtistInformation(): boolean {
+        return this.get<boolean>('downloadArtistInformation');
     }
 
-    public set downloadArtistInformationFromLastFm(v: boolean) {
-        this.set('downloadArtistInformationFromLastFm', v);
+    public set downloadArtistInformation(v: boolean) {
+        this.set('downloadArtistInformation', v);
     }
 
     // downloadLyricsOnline
@@ -1287,6 +1323,24 @@ export class Settings implements SettingsBase {
         this.set('showAlbumShelves', v);
     }
 
+    // rememberScrollPositionAfterRestart
+    public get rememberScrollPositionAfterRestart(): boolean {
+        return this.get<boolean>('rememberScrollPositionAfterRestart');
+    }
+
+    public set rememberScrollPositionAfterRestart(v: boolean) {
+        this.set('rememberScrollPositionAfterRestart', v);
+    }
+
+    // scrollPositions
+    public get scrollPositions(): string {
+        return this.get<string>('scrollPositions');
+    }
+
+    public set scrollPositions(v: string) {
+        this.set('scrollPositions', v);
+    }
+
     // showSquareImages
     public get showSquareImages(): boolean {
         return this.get<boolean>('showSquareImages');
@@ -1377,24 +1431,6 @@ export class Settings implements SettingsBase {
         this.set('miniPlayerAlwaysShowSong', v);
     }
 
-    // showRichLyrics
-    public get showRichLyrics(): boolean {
-        return this.get<boolean>('showRichLyrics');
-    }
-
-    public set showRichLyrics(v: boolean) {
-        this.set('showRichLyrics', v);
-    }
-
-    // richLyricsLineCount
-    public get richLyricsLineCount(): number {
-        return this.get<number>('richLyricsLineCount');
-    }
-
-    public set richLyricsLineCount(v: number) {
-        this.set('richLyricsLineCount', v);
-    }
-
     // richLyricsFontSize
     public get richLyricsFontSize(): number {
         return this.get<number>('richLyricsFontSize');
@@ -1420,5 +1456,80 @@ export class Settings implements SettingsBase {
 
     public set playOnSingleClick(v: boolean) {
         this.set('playOnSingleClick', v);
+    }
+
+    // preservePitch
+    public get preservePitch(): boolean {
+        return this.get<boolean>('preservePitch') ?? false;
+    }
+
+    public set preservePitch(v: boolean) {
+        this.set('preservePitch', v);
+    }
+
+    // albumBrowserViewType
+    public get albumBrowserViewType(): number {
+        return this.get<number>('albumBrowserViewType') ?? 2;
+    }
+
+    public set albumBrowserViewType(v: number) {
+        this.set('albumBrowserViewType', v);
+    }
+
+    // albumBrowserShowLyrics
+    public get albumBrowserShowLyrics(): boolean {
+        return this.get<boolean>('albumBrowserShowLyrics') ?? true;
+    }
+
+    public set albumBrowserShowLyrics(v: boolean) {
+        this.set('albumBrowserShowLyrics', v);
+    }
+
+    // albumBrowserLyricsBackgroundType
+    public get albumBrowserLyricsBackgroundType(): string {
+        const val = this.get<string>('albumBrowserLyricsBackgroundType');
+        return val != undefined && val !== '' ? val : 'blurred';
+    }
+
+    public set albumBrowserLyricsBackgroundType(v: string) {
+        this.set('albumBrowserLyricsBackgroundType', v);
+    }
+
+    // albumBrowserLyricsBlurAmount
+    public get albumBrowserLyricsBlurAmount(): number {
+        return this.get<number>('albumBrowserLyricsBlurAmount') ?? 50;
+    }
+
+    public set albumBrowserLyricsBlurAmount(v: number) {
+        this.set('albumBrowserLyricsBlurAmount', v);
+    }
+
+    // miniPlayerShowLyrics
+    public get miniPlayerShowLyrics(): boolean {
+        return this.get<boolean>('miniPlayerShowLyrics') ?? true;
+    }
+
+    public set miniPlayerShowLyrics(v: boolean) {
+        this.set('miniPlayerShowLyrics', v);
+    }
+
+    // miniPlayerLyricsBackgroundType
+    public get miniPlayerLyricsBackgroundType(): string {
+        const val = this.get<string>('miniPlayerLyricsBackgroundType');
+        return val != undefined && val !== '' ? val : 'blurred';
+    }
+
+    public set miniPlayerLyricsBackgroundType(v: string) {
+        this.set('miniPlayerLyricsBackgroundType', v);
+    }
+
+    // miniPlayerLyricsBlurAmount
+    public get miniPlayerLyricsBlurAmount(): number {
+        const val = this.get<number>('miniPlayerLyricsBlurAmount');
+        return val !== undefined && val !== null ? val : 50;
+    }
+
+    public set miniPlayerLyricsBlurAmount(v: number) {
+        this.set('miniPlayerLyricsBlurAmount', v);
     }
 }

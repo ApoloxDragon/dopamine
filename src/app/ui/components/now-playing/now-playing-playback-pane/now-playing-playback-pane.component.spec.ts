@@ -1,3 +1,4 @@
+import { PlaybackQueueDockService } from '../../../../services/playback-queue-dock/playback-queue-dock.service';
 import { IMock, Mock, Times } from 'typemoq';
 import { NowPlayingPlaybackPaneComponent } from './now-playing-playback-pane.component';
 import { NowPlayingNavigationServiceBase } from '../../../../services/now-playing-navigation/now-playing-navigation.service.base';
@@ -7,14 +8,20 @@ import { NowPlayingPage } from '../../../../services/now-playing-navigation/now-
 describe('NowPlayingPlaybackPaneComponent', () => {
     let navigationServiceMock: IMock<NavigationServiceBase>;
     let nowPlayingNavigationServiceMock: IMock<NowPlayingNavigationServiceBase>;
+    let dockServiceMock: IMock<PlaybackQueueDockService>;
 
     beforeEach(() => {
+        dockServiceMock = Mock.ofType<PlaybackQueueDockService>();
         navigationServiceMock = Mock.ofType<NavigationServiceBase>();
         nowPlayingNavigationServiceMock = Mock.ofType<NowPlayingNavigationServiceBase>();
     });
 
     function createComponent(): NowPlayingPlaybackPaneComponent {
-        return new NowPlayingPlaybackPaneComponent(navigationServiceMock.object, nowPlayingNavigationServiceMock.object);
+        return new NowPlayingPlaybackPaneComponent(
+            navigationServiceMock.object,
+            nowPlayingNavigationServiceMock.object,
+            dockServiceMock.object,
+        );
     }
 
     describe('constructor', () => {

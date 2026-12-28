@@ -14,7 +14,7 @@ export class Queue {
     public constructor(
         private shuffler: Shuffler,
         private logger: Logger,
-        private settings?: SettingsBase,
+        private settings: SettingsBase,
         private likeService?: LikeService,
     ) {}
 
@@ -57,6 +57,21 @@ export class Queue {
         }
 
         this.logger.info(`Added '${tracksToAdd?.length}' tracks`, 'Queue', 'addTracks');
+    }
+
+    public addTracksNext(tracksToAdd: TrackModel[], currentTrack: TrackModel | undefined): void {
+        // Is -1 if there is no current track or it was removed from the queue, so we insert at the start.
+        const currentIndex: number = currentTrack == undefined ? -1 : this.getPlaybackOrderIndex(currentTrack);
+        const addedIndices: number[] = [];
+
+        for (const trackToAdd of tracksToAdd) {
+            this._tracks.push(trackToAdd.clone());
+            addedIndices.push(this._tracks.length - 1);
+        }
+
+        this.playbackOrder.splice(currentIndex + 1, 0, ...addedIndices);
+
+        this.logger.info(`Added '${tracksToAdd.length}' tracks to play next`, 'Queue', 'addTracksNext');
     }
 
     public restoreTracks(tracks: TrackModel[], playbackOrder: number[]): void {
@@ -112,15 +127,12 @@ export class Queue {
     }
 
     public getFirstTrack(): TrackModel | undefined {
-        if (this.playbackOrder == undefined) {
+        if (this.playbackOrder == undefined || this.playbackOrder.length === 0) {
             return undefined;
         }
 
-        if (this.playbackOrder.length === 0) {
-            return undefined;
-        }
-
-        return this._tracks[this.playbackOrder[0]];
+        // If every track is unloved, the user explicitly chose them, so we still play the first one.
+        return this.findPlayableTrack(0, 1, false) ?? this._tracks[this.playbackOrder[0]];
     }
 
     public getPreviousTrack(currentTrack: TrackModel | undefined, allowWrapAround: boolean): TrackModel | undefined {
@@ -128,28 +140,11 @@ export class Queue {
             return undefined;
         }
 
-        const minimumIndex: number = 0;
-        const maximumIndex: number = this.playbackOrder.length - 1;
-
-        if (currentTrack == undefined) {
-            return this._tracks[this.playbackOrder[minimumIndex]];
+        if (currentTrack == undefined || !this._tracks.includes(currentTrack)) {
+            return this.findPlayableTrack(0, 1, false);
         }
 
-        if (!this._tracks.includes(currentTrack)) {
-            return this._tracks[this.playbackOrder[minimumIndex]];
-        }
-
-        const currentIndex: number = this.getPlaybackOrderIndex(currentTrack);
-
-        if (currentIndex > minimumIndex) {
-            return this._tracks[this.playbackOrder[currentIndex - 1]];
-        }
-
-        if (allowWrapAround) {
-            return this._tracks[this.playbackOrder[maximumIndex]];
-        }
-
-        return undefined;
+        return this.findPlayableTrack(this.getPlaybackOrderIndex(currentTrack) - 1, -1, allowWrapAround);
     }
 
     public getNextTrack(currentTrack: TrackModel | undefined, allowWrapAround: boolean): TrackModel | undefined {
@@ -157,25 +152,32 @@ export class Queue {
             return undefined;
         }
 
-        const minimumIndex: number = 0;
-        const maximumIndex: number = this.playbackOrder.length - 1;
-
-        if (currentTrack == undefined) {
-            return this._tracks[this.playbackOrder[minimumIndex]];
+        if (currentTrack == undefined || !this._tracks.includes(currentTrack)) {
+            return this.findPlayableTrack(0, 1, false);
         }
 
-        if (!this._tracks.includes(currentTrack)) {
-            return this._tracks[this.playbackOrder[minimumIndex]];
-        }
+        return this.findPlayableTrack(this.getPlaybackOrderIndex(currentTrack) + 1, 1, allowWrapAround);
+    }
 
-        const currentIndex: number = this.getPlaybackOrderIndex(currentTrack);
+    private findPlayableTrack(startIndex: number, step: 1 | -1, allowWrapAround: boolean): TrackModel | undefined {
+        const length: number = this.playbackOrder.length;
 
-        if (currentIndex < maximumIndex) {
-            return this._tracks[this.playbackOrder[currentIndex + 1]];
-        }
+        for (let offset: number = 0; offset < length; offset++) {
+            let index: number = startIndex + offset * step;
 
-        if (allowWrapAround) {
-            return this._tracks[this.playbackOrder[minimumIndex]];
+            if (index < 0 || index >= length) {
+                if (!allowWrapAround) {
+                    return undefined;
+                }
+
+                index = (index + length) % length;
+            }
+
+            const track: TrackModel = this._tracks[this.playbackOrder[index]];
+
+            if (!this.settings.skipUnlovedTracks || track.love !== -1) {
+                return track;
+            }
         }
 
         return undefined;
@@ -190,7 +192,7 @@ export class Queue {
     }
 
     private shufflePlaybackOrder(): void {
-        if (this.settings?.useSmartShuffle === true && this.playbackOrder.length === this._tracks.length) {
+        if (this.settings.useSmartShuffle === true && this.playbackOrder.length === this._tracks.length) {
             this.playbackOrder = SmartShuffler.order(
                 this._tracks,
                 Math.random,

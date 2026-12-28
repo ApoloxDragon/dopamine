@@ -6,6 +6,12 @@ describe('MetadataPatcher', () => {
     }
 
     describe('joinUnsplittableMetadata', () => {
+        it('should preserve unrelated occurrences of segments that match an unsplittable artist', () => {
+            const joinedMetadata = new MetadataPatcher().joinUnsplittableMetadata(['DC', 'AC', 'DC', 'Love', 'Hate', 'Love']);
+
+            expect(joinedMetadata).toEqual(['DC', 'Love', 'AC/DC', 'Love/Hate']);
+        });
+
         it('should return and empty collection if the metadata collection is undefined', () => {
             // Arrange
             const metadataPatcher = new MetadataPatcher();

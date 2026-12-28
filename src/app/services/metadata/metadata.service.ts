@@ -5,6 +5,7 @@ import { FileFormats } from '../../common/application/file-formats';
 import { ImageProcessor } from '../../common/image-processor';
 import { Logger } from '../../common/logger';
 import { IFileMetadata } from '../../common/metadata/i-file-metadata';
+import { CueTrackPath } from '../../common/utils/cue-track-path';
 import { StringUtils } from '../../common/utils/string-utils';
 import { AlbumArtworkGetter } from '../indexing/album-artwork-getter';
 import { TrackModel } from '../track/track-model';
@@ -116,7 +117,12 @@ export class MetadataService {
 
             return this.imageProcessor.convertBufferToImageUrl(resized);
         } catch (e: unknown) {
-            this.logger.error(e, `Could not create media session image for track with path=${track.path}`, 'MetadataService', 'createMediaSessionImageUrlAsync');
+            this.logger.error(
+                e,
+                `Could not create media session image for track with path=${track.path}`,
+                'MetadataService',
+                'createMediaSessionImageUrlAsync',
+            );
         }
 
         return '';
@@ -152,16 +158,20 @@ export class MetadataService {
         return Constants.emptyImage;
     }
 
+    private canSaveRatingToFile(path: string): boolean {
+        // Only MP3, as before official 3.1.0 (owner's decision, 2026-12-29). Writing ratings into FLAC, OGG and Opus files would change
+        // files that may be seeded or checked against a rip log. Other formats come back as an option that is switched on on purpose.
+        const supportedFormats: string[] = [FileFormats.mp3];
+
+        return supportedFormats.includes(this.fileAccess.getFileExtension(path).toLowerCase());
+    }
+
     public async saveTrackRatingAsync(track: TrackModel): Promise<void> {
         try {
             this.trackRepository.updateRating(track.id, track.rating);
 
             // Never write the rating of a CUE track to its file: the file holds the whole album.
-            if (
-                this.settings.saveRatingToAudioFiles &&
-                !track.isCueTrack &&
-                this.fileAccess.getFileExtension(track.path).toLowerCase() === FileFormats.mp3
-            ) {
+            if (this.settings.saveRatingToAudioFiles && !track.isCueTrack && this.canSaveRatingToFile(track.path)) {
                 const fileMetaData: IFileMetadata = await this.fileMetadataFactory.createAsync(track.path);
                 fileMetaData.rating = track.rating;
                 await fileMetaData.save();
@@ -176,6 +186,31 @@ export class MetadataService {
             this.logger.error(e, 'Could not save rating', 'MetadataService', 'saveTrackRating');
             throw new Error(e instanceof Error ? e.message : 'Unknown error');
         }
+    }
+
+    public async writeAllRatingsToFilesAsync(): Promise<{ written: number; failed: number }> {
+        const tracks = this.trackRepository.getVisibleTracks() ?? [];
+        let written: number = 0;
+        let failed: number = 0;
+
+        for (const track of tracks) {
+            // A CUE track has no file of its own: writing its rating would change the file of the whole album.
+            if (!track.rating || CueTrackPath.isCueTrack(track) || !this.canSaveRatingToFile(track.path)) {
+                continue;
+            }
+
+            try {
+                const fileMetaData: IFileMetadata = await this.fileMetadataFactory.createAsync(track.path);
+                fileMetaData.rating = track.rating;
+                await fileMetaData.save();
+                written++;
+            } catch (e: unknown) {
+                this.logger.error(e, `Could not write rating to file '${track.path}'`, 'MetadataService', 'writeAllRatingsToFilesAsync');
+                failed++;
+            }
+        }
+
+        return { written, failed };
     }
 
     public saveTrackLove(track: TrackModel): void {

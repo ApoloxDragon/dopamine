@@ -154,6 +154,10 @@ export class PlaylistTrackBrowserComponent extends BaseVirtualScrollBrowser impl
         }
     }
 
+    public async onPlayNextAsync(): Promise<void> {
+        await this.playbackService.playTracksNextAsync(this.selectionWatcher.selectedItems);
+    }
+
     public async onAddToQueueAsync(): Promise<void> {
         await this.playbackService.addTracksToQueueAsync(this.selectionWatcher.selectedItems);
     }
@@ -163,6 +167,14 @@ export class PlaylistTrackBrowserComponent extends BaseVirtualScrollBrowser impl
 
         if (tracks.length > 0) {
             this.desktop.showFileInDirectory(tracks[0].audioPath);
+        }
+    }
+
+    public async onShowInformationAsync(): Promise<void> {
+        const tracks: TrackModel[] = this.selectionWatcher.selectedItems;
+
+        if (tracks.length > 0) {
+            await this.dialogService.showTrackInformationAsync(tracks[0]);
         }
     }
 

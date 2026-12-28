@@ -26,20 +26,36 @@ import { ScrollPositionService } from '../../../../services/scroll-position/scro
 import { SearchServiceBase } from '../../../../services/search/search.service.base';
 import { BaseVirtualScrollBrowser } from '../base-virtual-scroll-browser';
 import { IndexingService } from '../../../../services/indexing/indexing.service';
+import { LyricsModel } from '../../../../services/lyrics/lyrics-model';
+import { LyricsServiceBase } from '../../../../services/lyrics/lyrics.service.base';
+import { PlaybackInformationService } from '../../../../services/playback-information/playback-information.service';
+import { PlaybackInformation } from '../../../../services/playback-information/playback-information';
+import { TrackModel } from '../../../../services/track/track-model';
+import { StringUtils } from '../../../../common/utils/string-utils';
+import { PromiseUtils } from '../../../../common/utils/promise-utils';
+import { RichLyricsComponent } from '../../now-playing/now-playing-lyrics/rich-lyrics/rich-lyrics.component';
+
+export enum AlbumBrowserViewType {
+    Albums = 0,
+    Lyrics = 1,
+    Smart = 2,
+}
 
 @Component({
     selector: 'app-album-browser',
-    host: { style: 'display: block' },
+    host: { style: 'display: block; width: 100%; height: 100%; min-height: 0;' },
     templateUrl: './album-browser.component.html',
     styleUrls: ['./album-browser.component.scss'],
     providers: [SelectionWatcher],
-    standalone: false
+    standalone: false,
 })
 export class AlbumBrowserComponent extends BaseVirtualScrollBrowser implements OnInit, AfterViewInit, OnChanges, OnDestroy {
     private _albums: AlbumModel[] = [];
     private _albumsPersister: BaseAlbumsPersister;
     private availableWidthInPixels: number = 0;
     private destroy$ = new Subject<void>();
+    private isDestroyed: boolean = false;
+    private lyricsRequestId: number = 0;
 
     public constructor(
         public trackService: TrackServiceBase,
@@ -51,7 +67,9 @@ export class AlbumBrowserComponent extends BaseVirtualScrollBrowser implements O
         public selectionWatcher: SelectionWatcher<AlbumModel>,
         public contextMenuOpener: ContextMenuOpener,
         public addToPlaylistMenu: AddToPlaylistMenu,
-        private settings: SettingsBase,
+        public settings: SettingsBase,
+        private lyricsService: LyricsServiceBase,
+        private playbackInformationService: PlaybackInformationService,
         private logger: Logger,
         scrollPositionService: ScrollPositionService,
         searchService: SearchServiceBase,
@@ -69,9 +87,241 @@ export class AlbumBrowserComponent extends BaseVirtualScrollBrowser implements O
     public readonly albumOrderKey = albumOrderKey;
 
     public albumOrderEnum: typeof AlbumOrder = AlbumOrder;
+    public albumBrowserViewTypeEnum: typeof AlbumBrowserViewType = AlbumBrowserViewType;
+    public selectedViewType: AlbumBrowserViewType = AlbumBrowserViewType.Smart;
+    public readonly viewTypes: AlbumBrowserViewType[] = [
+        AlbumBrowserViewType.Albums,
+        AlbumBrowserViewType.Lyrics,
+        AlbumBrowserViewType.Smart,
+    ];
+    public currentLyrics: LyricsModel | undefined;
     public useCompactYearView: boolean = false;
 
+    public coverImageUrl: string = '';
+
+    public isLoadingLyrics: boolean = false;
+    public isLyricsSpinnerVisible: boolean = false;
+
+    // While the next track's lyrics load, the pane stays as it was, so that it does not flicker.
+    private keepLyricsPaneOpen: boolean = false;
+    private lyricsSpinnerTimeout: ReturnType<typeof setTimeout> | undefined;
+
+    @ViewChild('lyricsBackgroundMenuAnchor', { read: MatMenuTrigger, static: false })
+    public lyricsBackgroundMenu: MatMenuTrigger | undefined;
+
+    @ViewChild(RichLyricsComponent) public richLyrics: RichLyricsComponent | undefined;
+
     public albumCoverSize: number = 130;
+
+    public readonly viewTypeKey = (type: AlbumBrowserViewType): string => {
+        switch (type) {
+            case AlbumBrowserViewType.Albums:
+                return 'albums';
+            case AlbumBrowserViewType.Lyrics:
+                return 'lyrics';
+            case AlbumBrowserViewType.Smart:
+                return 'smart';
+        }
+    };
+
+    public get isAlbumsViewVisible(): boolean {
+        return this.selectedViewType === AlbumBrowserViewType.Albums || this.selectedViewType === AlbumBrowserViewType.Smart;
+    }
+
+    public get isLyricsViewVisible(): boolean {
+        return (
+            this.selectedViewType === AlbumBrowserViewType.Lyrics ||
+            (this.selectedViewType === AlbumBrowserViewType.Smart &&
+                (this.hasLyrics || this.keepLyricsPaneOpen) &&
+                this.settings.albumBrowserShowLyrics)
+        );
+    }
+
+    // Only the smart view can do without lyrics. The lyrics view would be left empty.
+    public get canToggleLyrics(): boolean {
+        return this.selectedViewType === AlbumBrowserViewType.Smart && (this.hasLyrics || this.keepLyricsPaneOpen);
+    }
+
+    public get showCoverBackground(): boolean {
+        return (
+            // In the split view the cover stays while the pane slides out.
+            (this.selectedViewType === AlbumBrowserViewType.Smart || this.hasLyrics || this.keepLyricsPaneOpen) &&
+            this.settings.albumBrowserLyricsBackgroundType !== 'coverless' &&
+            this.coverImageUrl !== '' &&
+            this.coverImageUrl !== Constants.emptyImage
+        );
+    }
+
+    public get coverBackgroundFilter(): string {
+        if (this.settings.albumBrowserLyricsBackgroundType === 'blurred') {
+            return `blur(${this.settings.albumBrowserLyricsBlurAmount * 0.4}px) brightness(0.45)`;
+        }
+
+        return 'brightness(0.5)';
+    }
+
+    public onLyricsContextMenu(event: MouseEvent): void {
+        event.preventDefault();
+
+        if (this.lyricsBackgroundMenu != undefined) {
+            this.contextMenuOpener.open(this.lyricsBackgroundMenu, event, undefined);
+        }
+    }
+
+    public setLyricsBackgroundType(type: string): void {
+        this.settings.albumBrowserLyricsBackgroundType = type;
+    }
+
+    public onBlurAmountChange(blurAmount: number): void {
+        this.settings.albumBrowserLyricsBlurAmount = blurAmount;
+    }
+
+    private async loadCurrentCoverImageAsync(): Promise<void> {
+        const information: PlaybackInformation | undefined = await this.playbackInformationService.getCurrentPlaybackInformationAsync();
+
+        // A track that started in the meantime has already set its own image.
+        if (this.coverImageUrl === '') {
+            this.coverImageUrl = information?.imageUrl ?? '';
+        }
+    }
+
+    private get shouldLoadLyrics(): boolean {
+        return this.selectedViewType === AlbumBrowserViewType.Lyrics || this.selectedViewType === AlbumBrowserViewType.Smart;
+    }
+
+    public applyViewType = (type: AlbumBrowserViewType): void => {
+        this.selectedViewType = type;
+        this.settings.albumBrowserViewType = type;
+
+        if (this.shouldLoadLyrics) {
+            PromiseUtils.noAwait(this.loadLyricsForCurrentTrackAsync());
+        }
+
+        if (this.isAlbumsViewVisible) {
+            this.refreshAlbumsViewport();
+        }
+    };
+
+    public get hasLyrics(): boolean {
+        return this.currentLyrics != undefined && !StringUtils.isNullOrWhiteSpace(this.currentLyrics.plainText);
+    }
+
+    public get hasRichLyrics(): boolean {
+        return (
+            this.currentLyrics != null &&
+            this.currentLyrics.textLines != undefined &&
+            this.currentLyrics.textLines.length > 0 &&
+            this.currentLyrics.startTimeStamps != undefined &&
+            this.currentLyrics.startTimeStamps.length === this.currentLyrics.textLines.length
+        );
+    }
+
+    public onLyricsTransitionEnd(event: TransitionEvent): void {
+        // Only the pane growing or shrinking matters, not the transitions of its content.
+        if (event.target !== event.currentTarget || event.propertyName !== 'flex-grow') {
+            return;
+        }
+
+        // The synced lyrics could not center the current line while the pane was still growing.
+        this.richLyrics?.scrollToCurrentLyric(true);
+        this.refreshAlbumsViewport();
+    }
+
+    public toggleLyrics(): void {
+        this.settings.albumBrowserShowLyrics = !this.settings.albumBrowserShowLyrics;
+        this.refreshAlbumsViewport();
+    }
+
+    public async loadLyricsForCurrentTrackAsync(track?: TrackModel): Promise<void> {
+        const requestId: number = ++this.lyricsRequestId;
+        let targetTrack: TrackModel | undefined = track ?? this.playbackService.currentTrack;
+
+        if (targetTrack == undefined) {
+            const currentInfo: PlaybackInformation | undefined = await this.playbackInformationService.getCurrentPlaybackInformationAsync();
+
+            if (this.isDestroyed || requestId !== this.lyricsRequestId) {
+                return;
+            }
+
+            targetTrack = currentInfo?.track;
+        }
+
+        if (targetTrack == undefined) {
+            this.currentLyrics = undefined;
+            this.finishLoadingLyrics();
+            return;
+        }
+
+        if (this.currentLyrics?.track?.path !== targetTrack.path) {
+            this.startLoadingLyrics();
+        }
+
+        try {
+            const lyrics: LyricsModel = await this.lyricsService.getLyricsAsync(targetTrack);
+
+            if (this.isDestroyed || requestId !== this.lyricsRequestId) {
+                return;
+            }
+
+            this.currentLyrics = lyrics;
+        } catch (e: unknown) {
+            if (this.isDestroyed || requestId !== this.lyricsRequestId) {
+                return;
+            }
+
+            this.logger.error(e, 'Could not load lyrics for current track', 'AlbumBrowserComponent', 'loadLyricsForCurrentTrackAsync');
+            this.currentLyrics = undefined;
+        }
+
+        this.finishLoadingLyrics();
+    }
+
+    private startLoadingLyrics(): void {
+        this.keepLyricsPaneOpen = this.isLyricsViewVisible;
+        this.currentLyrics = undefined;
+        this.isLoadingLyrics = true;
+
+        // Lyrics that load quickly should not make a spinner flash by.
+        this.clearLyricsSpinner();
+        this.lyricsSpinnerTimeout = setTimeout(() => (this.isLyricsSpinnerVisible = true), 300);
+    }
+
+    private finishLoadingLyrics(): void {
+        this.resetLyricsLoading();
+
+        this.refreshAlbumsViewportIfSmart();
+    }
+
+    private resetLyricsLoading(): void {
+        this.clearLyricsSpinner();
+        this.isLoadingLyrics = false;
+        this.keepLyricsPaneOpen = false;
+    }
+
+    private clearLyricsSpinner(): void {
+        clearTimeout(this.lyricsSpinnerTimeout);
+        this.isLyricsSpinnerVisible = false;
+    }
+
+    private refreshAlbumsViewportIfSmart(): void {
+        if (this.selectedViewType === AlbumBrowserViewType.Smart) {
+            this.refreshAlbumsViewport();
+        }
+    }
+
+    private refreshAlbumsViewport(): void {
+        setTimeout(() => {
+            if (this.isDestroyed) {
+                return;
+            }
+
+            this.viewPort?.checkViewportSize();
+
+            if (this.hasAvailableWidthChanged() && this.albumsPersister != undefined) {
+                this.orderAlbums();
+            }
+        }, 0);
+    }
 
     public setAlbumCoverSize(size: number): void {
         this.albumCoverSize = size;
@@ -85,6 +335,8 @@ export class AlbumBrowserComponent extends BaseVirtualScrollBrowser implements O
     }
 
     public ngOnDestroy(): void {
+        this.isDestroyed = true;
+        this.clearLyricsSpinner();
         this.disposeScrollPosition(this.scrollPositionKey);
 
         this.destroy$.next();
@@ -146,10 +398,47 @@ export class AlbumBrowserComponent extends BaseVirtualScrollBrowser implements O
     public ngOnInit(): void {
         this.useCompactYearView = this.settings.useCompactYearView;
         this.albumCoverSize = this.settings.albumCoverSize;
+        this.selectedViewType =
+            this.settings.albumBrowserViewType === AlbumBrowserViewType.Albums
+                ? AlbumBrowserViewType.Albums
+                : this.settings.albumBrowserViewType === AlbumBrowserViewType.Lyrics
+                  ? AlbumBrowserViewType.Lyrics
+                  : AlbumBrowserViewType.Smart;
+
+        if (this.shouldLoadLyrics) {
+            PromiseUtils.noAwait(this.loadLyricsForCurrentTrackAsync());
+        }
+
+        PromiseUtils.noAwait(this.loadCurrentCoverImageAsync());
+
         this.indexingService.albumArtworkChanged$.pipe(takeUntil(this.destroy$)).subscribe(({ albumKey, artworkId }) => {
             for (const album of this.albums) {
                 if (album.albumKey === albumKey) album.artworkId = artworkId;
             }
+        });
+
+        this.playbackInformationService.playingNextTrack$.pipe(takeUntil(this.destroy$)).subscribe((info: PlaybackInformation) => {
+            this.coverImageUrl = info?.imageUrl ?? '';
+
+            if (this.shouldLoadLyrics) {
+                PromiseUtils.noAwait(this.loadLyricsForCurrentTrackAsync(info?.track));
+            }
+        });
+
+        this.playbackInformationService.playingPreviousTrack$.pipe(takeUntil(this.destroy$)).subscribe((info: PlaybackInformation) => {
+            this.coverImageUrl = info?.imageUrl ?? '';
+
+            if (this.shouldLoadLyrics) {
+                PromiseUtils.noAwait(this.loadLyricsForCurrentTrackAsync(info?.track));
+            }
+        });
+
+        this.playbackInformationService.playingNoTrack$.pipe(takeUntil(this.destroy$)).subscribe(() => {
+            this.lyricsRequestId++;
+            this.currentLyrics = undefined;
+            this.coverImageUrl = '';
+            this.resetLyricsLoading();
+            this.refreshAlbumsViewportIfSmart();
         });
     }
 
@@ -266,6 +555,10 @@ export class AlbumBrowserComponent extends BaseVirtualScrollBrowser implements O
 
     public onAlbumContextMenu(event: MouseEvent, album: AlbumModel): void {
         this.contextMenuOpener.open(this.albumContextMenu, event, album);
+    }
+
+    public async onPlayNextAsync(album: AlbumModel): Promise<void> {
+        await this.playbackService.playAlbumNextAsync(album);
     }
 
     public async onAddToQueueAsync(album: AlbumModel): Promise<void> {

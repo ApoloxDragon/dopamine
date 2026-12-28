@@ -29,10 +29,22 @@ import { AudioPlayerFactory } from './audio-player/audio-player.factory';
 import { IAudioPlayer } from './audio-player/i-audio-player';
 import { MediaSessionService } from '../media-session/media-session.service';
 import { Track } from '../../data/entities/track';
-import { FileFormats } from '../../common/application/file-formats';
 import { Constants } from '../../common/application/constants';
 import { DialogServiceBase } from '../dialog/dialog.service.base';
+import { AudioOutputDeviceService } from '../audio-output-device/audio-output-device.service';
+import { MetadataService } from '../metadata/metadata.service';
 import { FileAccessBase } from '../../common/io/file-access.base';
+import { askForFileAsync } from './file-answers';
+
+interface PlayRequest {
+    track: TrackModel;
+    isPlayingPreviousTrack: boolean;
+    skipIfUnplayable: boolean;
+    numberOfSkippedTracks: number;
+    /** Set when the track must be prepared, but wait for the user to press play. */
+    startPaused?: { skipSeconds: number };
+    state: 'starting' | 'started' | 'failed';
+}
 
 @Injectable({ providedIn: 'root' })
 export class PlaybackService {
@@ -57,7 +69,9 @@ export class PlaybackService {
     private subscription: Subscription = new Subscription();
     private _audioPlayer: IAudioPlayer;
     private _preloadTimeoutId: NodeJS.Timeout | number | undefined;
+    private _trackToPreload: TrackModel | undefined;
     private _queueSaveTimeoutId: NodeJS.Timeout | number | undefined;
+    private _playRequest: PlayRequest | undefined;
 
     public constructor(
         private audioPlayerFactory: AudioPlayerFactory,
@@ -66,13 +80,15 @@ export class PlaybackService {
         private notificationService: NotificationServiceBase,
         private dialogService: DialogServiceBase,
         private mediaSessionService: MediaSessionService,
+        private audioOutputDeviceService: AudioOutputDeviceService,
+        private metadataService: MetadataService,
         private queuePersister: QueuePersister,
-        private fileAccess: FileAccessBase,
         private trackSorter: TrackSorter,
         private queue: Queue,
         private mathExtensions: MathExtensions,
         private settings: SettingsBase,
         private logger: Logger,
+        private fileAccess: FileAccessBase,
         private likeService?: LikeService,
         private networkShareGuard?: NetworkShareGuardService,
     ) {
@@ -80,6 +96,7 @@ export class PlaybackService {
         this.initializeSubscriptions();
         this.applyVolumeFromSettings();
         this._audioPlayer.setPlaybackRate(this._playbackSpeed);
+        this._audioPlayer.setPreservesPitch(this.settings.preservePitch);
     }
 
     public get playbackQueue(): TrackModels {
@@ -117,6 +134,19 @@ export class PlaybackService {
         this._playbackSpeed = Math.round(playbackSpeed * 100) / 100;
         this._audioPlayer.setPlaybackRate(this._playbackSpeed);
         this.updateMediaSessionPlaybackState();
+    }
+
+    public get canPreservePitch(): boolean {
+        return this._audioPlayer.canPreservePitch;
+    }
+
+    public get preservePitch(): boolean {
+        return this.settings.preservePitch;
+    }
+
+    public set preservePitch(v: boolean) {
+        this.settings.preservePitch = v;
+        this._audioPlayer.setPreservesPitch(v);
     }
 
     public get progress(): PlaybackProgress {
@@ -165,7 +195,7 @@ export class PlaybackService {
         const firstTrack: TrackModel | undefined = this.queue.getFirstTrack();
 
         if (firstTrack != undefined) {
-            await this.stopAndPlayAsync(firstTrack, false);
+            await this.stopAndPlayAsync(firstTrack, false, true);
         }
     }
 
@@ -213,7 +243,13 @@ export class PlaybackService {
         }
 
         this.queue.addTracks(tracksToAdd);
+
+        if (!this._isPlaying) {
+            this.mediaSessionService.keepAlive();
+        }
+
         this.scheduleQueueSave();
+        this.updatePreloadedTrack();
         await this.notifyOfTracksAddedToPlaybackQueueAsync(tracksToAdd.length);
     }
 
@@ -248,6 +284,53 @@ export class PlaybackService {
         await this.addTracksToQueueAsync(tracksForPlaylist.tracks);
     }
 
+    public async playTracksNextAsync(tracksToAdd: TrackModel[]): Promise<void> {
+        if (tracksToAdd.length === 0) {
+            return;
+        }
+
+        this.queue.addTracksNext(tracksToAdd, this.currentTrack);
+
+        if (!this._isPlaying) {
+            this.mediaSessionService.keepAlive();
+        }
+
+        this.scheduleQueueSave();
+        this.updatePreloadedTrack();
+        await this.notifyOfTracksAddedToPlaybackQueueAsync(tracksToAdd.length);
+    }
+
+    public async playArtistNextAsync(artistToPlay: ArtistModel, artistType: ArtistType): Promise<void> {
+        const tracksForArtists: TrackModels = this.trackService.getTracksForArtists([artistToPlay], artistType);
+        const orderedTracks: TrackModel[] = this.trackSorter.sortByAlbum(tracksForArtists.tracks);
+        await this.playTracksNextAsync(orderedTracks);
+    }
+
+    public async playGenreNextAsync(genreToPlay: GenreModel): Promise<void> {
+        if (genreToPlay == undefined) {
+            return;
+        }
+
+        const tracksForGenre: TrackModels = this.trackService.getTracksForGenres([genreToPlay.name]);
+        const orderedTracks: TrackModel[] = this.trackSorter.sortByAlbum(tracksForGenre.tracks);
+        await this.playTracksNextAsync(orderedTracks);
+    }
+
+    public async playAlbumNextAsync(albumToPlay: AlbumModel): Promise<void> {
+        const tracksForAlbum: TrackModels = this.trackService.getTracksForAlbums([albumToPlay.albumKey]);
+        const orderedTracks: TrackModel[] = this.trackSorter.sortByAlbum(tracksForAlbum.tracks);
+        await this.playTracksNextAsync(orderedTracks);
+    }
+
+    public async playPlaylistNextAsync(playlistToPlay: PlaylistModel): Promise<void> {
+        if (playlistToPlay == undefined) {
+            return;
+        }
+
+        const tracksForPlaylist: TrackModels = await this.playlistService.getTracksAsync([playlistToPlay]);
+        await this.playTracksNextAsync(tracksForPlaylist.tracks);
+    }
+
     public removeFromQueue(tracksToRemove: TrackModel[]): void {
         if (tracksToRemove.length === 0) {
             return;
@@ -255,16 +338,19 @@ export class PlaybackService {
 
         this.queue.removeTracks(tracksToRemove);
         this.scheduleQueueSave();
+        this.updatePreloadedTrack();
     }
 
     public clearQueue(): void {
         this.queue.removeTracks(this.queue.tracks);
         this.scheduleQueueSave();
+        this.updatePreloadedTrack();
     }
 
     public reorderQueue(previousIndex: number, currentIndex: number): void {
         this.queue.moveTrackInPlaybackOrder(previousIndex, currentIndex);
         this.scheduleQueueSave();
+        this.updatePreloadedTrack();
     }
 
     public async playQueuedTrackAsync(trackToPlay: TrackModel): Promise<void> {
@@ -285,6 +371,8 @@ export class PlaybackService {
             this.settings.playbackControlsLoop = 0;
         }
 
+        this.updatePreloadedTrack();
+
         this.logger.info(`Toggled loopMode from ${oldLoopMode} to ${this._loopMode}`, 'PlaybackService', 'toggleLoopMode');
     }
 
@@ -300,6 +388,7 @@ export class PlaybackService {
         }
 
         this.scheduleQueueSave();
+        this.updatePreloadedTrack();
 
         this.logger.info(`Toggled isShuffled from ${!this._isShuffled} to ${this._isShuffled}`, 'PlaybackService', 'toggleIsShuffled');
     }
@@ -308,6 +397,7 @@ export class PlaybackService {
         this._isShuffled = true;
         this.queue.shuffle();
         this.scheduleQueueSave();
+        this.updatePreloadedTrack();
 
         this.logger.info(`Forced isShuffled`, 'PlaybackService', 'forceShuffled');
     }
@@ -427,10 +517,18 @@ export class PlaybackService {
             const trackToResume: TrackModel | undefined = this.currentTrack ?? this.queue.getFirstTrack();
 
             if (trackToResume != undefined) {
-                await this.stopAndPlayAsync(trackToResume, false);
+                await this.stopAndPlayAsync(trackToResume, false, true);
                 return;
             }
 
+            return;
+        }
+
+        const playRequest: PlayRequest | undefined = this._playRequest;
+
+        if (playRequest?.state === 'starting' && playRequest.startPaused != undefined) {
+            // The track would pause itself after starting, so it is started again, playing.
+            await this.stopAndPlayAsync(playRequest.track, playRequest.isPlayingPreviousTrack, playRequest.skipIfUnplayable);
             return;
         }
 
@@ -476,7 +574,7 @@ export class PlaybackService {
         }
 
         if (trackToPlay != undefined) {
-            await this.stopAndPlayAsync(trackToPlay, true);
+            await this.stopAndPlayAsync(trackToPlay, true, true);
 
             return;
         }
@@ -491,7 +589,7 @@ export class PlaybackService {
         const trackToPlay: TrackModel | undefined = this.queue.getNextTrack(this.currentTrack, allowWrapAround);
 
         if (trackToPlay != undefined) {
-            await this.stopAndPlayAsync(trackToPlay, false);
+            await this.stopAndPlayAsync(trackToPlay, false, true);
 
             return;
         }
@@ -514,8 +612,14 @@ export class PlaybackService {
         await this.skipToSecondsAsync(targetSeconds);
     }
 
-    private async skipToSecondsAsync(seconds: number): Promise<void> {
-        await this.audioPlayer.skipToSecondsAsync(seconds);
+    public async skipToSecondsAsync(seconds: number): Promise<void> {
+        if (!Number.isFinite(seconds)) {
+            return;
+        }
+
+        const maxSeconds: number = this.audioPlayer.totalSeconds > 0 ? this.audioPlayer.totalSeconds : seconds;
+        const targetSeconds: number = Math.max(0, Math.min(seconds, maxSeconds));
+        await this.audioPlayer.skipToSecondsAsync(targetSeconds);
         this._progress = this.getCurrentProgress();
         this.updateMediaSessionPlaybackState();
         this.progressChanged.next(this._progress);
@@ -549,23 +653,63 @@ export class PlaybackService {
         }
     }
 
-    private async stopAndPlayAsync(trackToPlay: TrackModel, isPlayingPreviousTrack: boolean): Promise<void> {
+    private async stopAndPlayAsync(
+        trackToPlay: TrackModel,
+        isPlayingPreviousTrack: boolean,
+        skipIfUnplayable: boolean = false,
+    ): Promise<void> {
         this.audioPlayer.stop();
         this.logger.info(`Stopping '${this.currentTrack?.path ?? ''}'`, 'PlaybackService', 'stopAndPlay');
 
-        await this.playAsync(trackToPlay, isPlayingPreviousTrack);
+        await this.playAsync(trackToPlay, isPlayingPreviousTrack, skipIfUnplayable);
     }
 
-    private async playAsync(trackToPlay: TrackModel, isPlayingPreviousTrack: boolean): Promise<void> {
+    // Tracks which are chosen by the user aren't skipped if they are unplayable. The user gets an error instead.
+    private async playAsync(
+        trackToPlay: TrackModel,
+        isPlayingPreviousTrack: boolean,
+        skipIfUnplayable: boolean = false,
+        numberOfSkippedTracks: number = 0,
+        startPaused?: { skipSeconds: number },
+    ): Promise<void> {
         // A new track always starts at full volume, even if a pause or stop was fading out.
         this.resetFade();
         // The next track of the previous one must not be preloaded into this one.
         clearTimeout(this._preloadTimeoutId);
-        await this.audioPlayer.playAsync(trackToPlay);
+
+        const playRequest: PlayRequest = {
+            track: trackToPlay,
+            isPlayingPreviousTrack,
+            skipIfUnplayable,
+            numberOfSkippedTracks,
+            startPaused,
+            state: 'starting',
+        };
+        this._playRequest = playRequest;
+
+        if (startPaused != undefined) {
+            // The players start the track and then pause it: that must not be heard.
+            this.audioPlayer.setFadeLevel(0);
+            await this.audioPlayer.startPausedAsync(trackToPlay, startPaused.skipSeconds);
+        } else {
+            await this.audioPlayer.playAsync(trackToPlay);
+        }
+
+        if (playRequest !== this._playRequest || playRequest.state === 'failed') {
+            // The track failed or was skipped, a newer track was requested, or playback was stopped, while this one was starting.
+            return;
+        }
+
+        playRequest.state = 'started';
+
+        if (startPaused != undefined) {
+            this.audioPlayer.setFadeLevel(1);
+        }
+
         this.postPlay(trackToPlay, isPlayingPreviousTrack);
 
-        if (this.audioPlayer.isPaused) {
-            // pause() was called while the track was starting
+        if (startPaused != undefined || this.audioPlayer.isPaused || this._isFadingOut) {
+            // pause() was called while the track was starting (with a fade, the audio pauses when the fade ends)
             this.postPause();
         }
     }
@@ -589,14 +733,35 @@ export class PlaybackService {
         this.preloadNextTrackAfterDelay();
     }
 
-    private preloadNextTrackAfterDelay(): void {
-        clearTimeout(this._preloadTimeoutId);
+    private getTrackToPreload(): TrackModel | undefined {
+        if (this.loopMode === LoopMode.One || this._stopAfterCurrentTrack) {
+            return undefined;
+        }
 
-        if (this.loopMode === LoopMode.One) {
+        return this.queue.getNextTrack(this.currentTrack, this.loopMode === LoopMode.All);
+    }
+
+    // Without this, the wrong track would play next after changing the queue, shuffle, loop mode, love or "stop after this song".
+    public updatePreloadedTrack(): void {
+        if (this._playRequest?.state !== 'started') {
+            // Nothing plays, or another track is starting: what comes after it is preloaded once it plays.
             return;
         }
 
-        const nextTrack: TrackModel | undefined = this.queue.getNextTrack(this.currentTrack, this.loopMode === LoopMode.All);
+        if (this.currentTrack == undefined || this.getTrackToPreload() === this._trackToPreload) {
+            return;
+        }
+
+        this.audioPlayer.preloadNext(undefined);
+        this.preloadNextTrackAfterDelay(200); // The current track may end soon. The delay prevents loading on every click.
+    }
+
+    // Preload sooner when using crossfade to ensure crossfade is ready
+    private preloadNextTrackAfterDelay(delayMilliseconds: number = this.settings.useCrossfade ? 500 : 2000): void {
+        clearTimeout(this._preloadTimeoutId);
+
+        const nextTrack: TrackModel | undefined = this.getTrackToPreload();
+        this._trackToPreload = nextTrack;
 
         if (nextTrack) {
             this._preloadTimeoutId = setTimeout(
@@ -607,14 +772,15 @@ export class PlaybackService {
                     this._audioPlayer.preloadNext(nextTrack);
                     this.logger.info(`Preloaded '${nextTrack.path}'`, 'PlaybackService', 'preloadNextTrackAfterDelay');
                 },
-                this.settings.useCrossfade ? 500 : 2000,
-            ); // Preload sooner when using crossfade to ensure crossfade is ready
+                delayMilliseconds,
+            );
         }
     }
 
     private stop(): void {
         // Cancels a fade out that is still pending (its pause or stop must not run after this).
         this.resetFade();
+        this.cancelPlayRequest();
         this.audioPlayer.stop();
         this._isPlaying = false;
         this._canPause = false;
@@ -630,32 +796,54 @@ export class PlaybackService {
         this.playbackStopped.next();
     }
 
-    /**
-     * Fully stops playback and resets progress to the start, keeping the current track so that a subsequent resumeAsync() restarts it from the beginning.
-     */
+    // A track that is still starting must not be shown as playing after a stop, and must not be skipped when it fails.
+    private cancelPlayRequest(): void {
+        this._playRequest = undefined;
+        clearTimeout(this._preloadTimeoutId);
+        this._trackToPreload = undefined;
+    }
+
+    private _stopAfterCurrentTrack: boolean = false;
+
     /**
      * When set, playback stops when the current song ends (sleep timer "end of this song"). Cleared when it happens, and
      * by any stop.
      */
-    public stopAfterCurrentTrack: boolean = false;
+    public get stopAfterCurrentTrack(): boolean {
+        return this._stopAfterCurrentTrack;
+    }
 
-    /** Stops playback. fadeOutMs overrides the fade setting (the sleep timer fades out slowly); 0 stops at once. */
+    public set stopAfterCurrentTrack(v: boolean) {
+        this._stopAfterCurrentTrack = v;
+        // The gapless and crossfade players would otherwise start the next song before the current one is over.
+        this.updatePreloadedTrack();
+    }
+
+    /**
+     * Fully stops playback and resets progress to the start, keeping the current track so that a subsequent resumeAsync() restarts it from the beginning.
+     * fadeOutMs overrides the fade setting (the sleep timer fades out slowly); 0 stops at once.
+     */
     public stopPlayback(fadeOutMs?: number): void {
         if (this.currentTrack == undefined) {
             return;
         }
 
-        this.stopAfterCurrentTrack = false;
+        this._stopAfterCurrentTrack = false;
+        // The previous track is already silent while another one is starting, so there is nothing to fade out.
+        const isStarting: boolean = this._playRequest?.state === 'starting';
+        this.cancelPlayRequest();
         const requestedMs: number | undefined =
             fadeOutMs !== undefined && Number.isFinite(fadeOutMs)
                 ? Math.min(PlaybackService.maximumFadeMs, Math.max(0, fadeOutMs))
                 : undefined;
-        const durationMs: number = this.canPause ? (requestedMs ?? this.fadeOutDurationMs()) : 0;
+        const durationMs: number = this.canPause && !isStarting ? (requestedMs ?? this.fadeOutDurationMs()) : 0;
 
         if (durationMs > 0) {
             // Fade out first; the state below changes at once, the audio stops when the fade ends.
             const token: number = ++this._fadeToken;
             this._isFadingOut = true;
+            // The next song must not start during the fade.
+            this.audioPlayer.preloadNext(undefined);
 
             this.fade(0, durationMs, () => {
                 if (token === this._fadeToken) {
@@ -679,9 +867,12 @@ export class PlaybackService {
     }
 
     private async playbackFinishedHandlerAsync(): Promise<void> {
-        if (this.currentTrack != undefined) {
-            this.logger.info(`Track finished: '${this.currentTrack.path}'`, 'PlaybackService', 'playbackFinishedHandler');
+        if (this.currentTrack == undefined) {
+            // Stopping an empty audio file makes it report again that it finished. Without this check, the queue would restart.
+            return;
         }
+
+        this.logger.info(`Track finished: '${this.currentTrack.path}'`, 'PlaybackService', 'playbackFinishedHandler');
 
         this.increasePlayCountAndDateLastPlayedForCurrentTrack();
         this.notifyOfCurrentTrackFinished();
@@ -695,9 +886,12 @@ export class PlaybackService {
             return;
         }
 
+        // The song ended while a pause was still fading out: the next one waits, paused, at its start.
+        const startPaused = this._isFadingOut ? { skipSeconds: 0 } : undefined;
+
         if (this.loopMode === LoopMode.One) {
             if (this.currentTrack != undefined) {
-                await this.playAsync(this.currentTrack, false);
+                await this.playAsync(this.currentTrack, false, false, 0, startPaused);
             }
 
             return;
@@ -707,12 +901,12 @@ export class PlaybackService {
         const trackToPlay: TrackModel | undefined = this.queue.getNextTrack(this.currentTrack, allowWrapAround);
 
         if (trackToPlay != undefined) {
-            await this.playAsync(trackToPlay, false);
+            await this.playAsync(trackToPlay, false, true, 0, startPaused);
 
             return;
         }
 
-        if (!allowWrapAround && this.settings.useContinuousPlay === true && (await this.continuePlayingAsync())) {
+        if (!allowWrapAround && this.settings.useContinuousPlay === true && (await this.continuePlayingAsync(startPaused))) {
             return;
         }
 
@@ -726,20 +920,77 @@ export class PlaybackService {
     private _unreachableSkips: number = 0;
     private _lastUnreachableSkipMs: number = 0;
 
-    private async playbackFailedHandlerAsync(audioFilePath: string): Promise<void> {
-        if (await this.skipIfUnreachableAsync()) {
+    private async playbackFailedHandlerAsync(): Promise<void> {
+        // The requested track failed. While it was starting, currentTrack is still the previous one.
+        const failedRequest: PlayRequest | undefined = this._playRequest;
+
+        if (failedRequest == undefined || failedRequest.state === 'failed') {
+            this.logger.warn('Ignoring a failure of a track that is not requested anymore', 'PlaybackService', 'playbackFailedHandler');
             return;
         }
 
-        const extension: string = this.fileAccess.getFileExtension(audioFilePath);
+        // Before anything that takes time: playAsync() must not show the track as playing meanwhile.
+        failedRequest.state = 'failed';
 
-        if (extension === FileFormats.m4a) {
-            await this.dialogService.cannotPlayM4aFileAsync();
-        } else {
-            await this.dialogService.cannotPlayAudioFileAsync();
+        // At startup, the restored track stays the one to play: other tracks don't take its place.
+        const isRestoredTrack: boolean = failedRequest.startPaused != undefined && !failedRequest.skipIfUnplayable;
+
+        if (!isRestoredTrack && (await this.skipIfUnreachableAsync(failedRequest))) {
+            return;
+        }
+
+        if (failedRequest !== this._playRequest || (await this.trySkipUnplayableTrackAsync(failedRequest))) {
+            return;
+        }
+
+        await this.dialogService.cannotPlayAudioFileAsync();
+
+        if (failedRequest !== this._playRequest) {
+            // Another track was started, or playback was stopped, while the error was shown.
+            return;
         }
 
         this.stop();
+        this.mediaSessionService.keepAlive();
+    }
+
+    private async trySkipUnplayableTrackAsync(failedRequest: PlayRequest): Promise<boolean> {
+        if (!failedRequest.skipIfUnplayable) {
+            return false;
+        }
+
+        const { track, isPlayingPreviousTrack } = failedRequest;
+        const numberOfSkippedTracks: number = failedRequest.numberOfSkippedTracks + 1;
+
+        if (numberOfSkippedTracks >= this.queue.numberOfTracks) {
+            // None of the tracks can be played. Without this check, looping the queue would never end.
+            return false;
+        }
+
+        const trackToPlay: TrackModel | undefined = this.getTrackAfterFailed(failedRequest);
+
+        if (trackToPlay == undefined) {
+            return false;
+        }
+
+        this.logger.warn(`Skipping '${track.path}' because it cannot be played`, 'PlaybackService', 'trySkipUnplayableTrack');
+        await this.playAsync(trackToPlay, isPlayingPreviousTrack, true, numberOfSkippedTracks, this.startPausedAfterFailed(failedRequest));
+
+        return true;
+    }
+
+    /** The next track in the direction in which the queue was going when the track failed. */
+    private getTrackAfterFailed(failedRequest: PlayRequest): TrackModel | undefined {
+        const allowWrapAround: boolean = this.loopMode === LoopMode.All;
+
+        return failedRequest.isPlayingPreviousTrack
+            ? this.queue.getPreviousTrack(failedRequest.track, allowWrapAround)
+            : this.queue.getNextTrack(failedRequest.track, allowWrapAround);
+    }
+
+    /** When playback was to wait for the user (or was paused meanwhile), the track that takes over waits too. */
+    private startPausedAfterFailed(failedRequest: PlayRequest): { skipSeconds: number } | undefined {
+        return failedRequest.startPaused != undefined || this.audioPlayer.isPaused || this._isFadingOut ? { skipSeconds: 0 } : undefined;
     }
 
     /**
@@ -747,11 +998,16 @@ export class PlaybackService {
      * next song instead of the "cannot play" dialog. Returns false when the file is there (then the file itself is the
      * problem and the dialog is right).
      */
-    private async skipIfUnreachableAsync(): Promise<boolean> {
-        const track: TrackModel | undefined = this.currentTrack;
+    private async skipIfUnreachableAsync(failedRequest: PlayRequest): Promise<boolean> {
+        const { track, isPlayingPreviousTrack } = failedRequest;
 
-        if (track == undefined || StringUtils.isNullOrWhiteSpace(track.audioPath) || this.fileAccess.pathExists(track.audioPath)) {
+        if (StringUtils.isNullOrWhiteSpace(track.audioPath) || (await askForFileAsync(this.fileAccess, track.audioPath)) === 'there') {
             return false;
+        }
+
+        if (failedRequest !== this._playRequest) {
+            // Another track was started, or playback was stopped, meanwhile.
+            return true;
         }
 
         // A song on a network share: the share may be open under another name, or can be connected again.
@@ -766,9 +1022,21 @@ export class PlaybackService {
                 track.relocate(result.move.from, result.move.to);
             }
 
-            if (result.reachable && this.fileAccess.pathExists(track.audioPath)) {
+            const isBack: boolean = result.reachable && (await askForFileAsync(this.fileAccess, track.audioPath)) === 'there';
+
+            if (failedRequest !== this._playRequest) {
+                return true;
+            }
+
+            if (isBack) {
                 this.logger.info(`'${track.audioPath}' can be reached again: playing it`, 'PlaybackService', 'skipIfUnreachableAsync');
-                await this.playAsync(track, false);
+                await this.playAsync(
+                    track,
+                    isPlayingPreviousTrack,
+                    failedRequest.skipIfUnplayable,
+                    failedRequest.numberOfSkippedTracks,
+                    this.startPausedAfterFailed(failedRequest),
+                );
                 return true;
             }
         }
@@ -787,7 +1055,15 @@ export class PlaybackService {
         }
 
         void this.notificationService.songUnreachableSkippedAsync();
-        await this.playNextAsync();
+        const trackToPlay: TrackModel | undefined = this.getTrackAfterFailed(failedRequest);
+
+        if (trackToPlay == undefined) {
+            this.stop();
+            return true;
+        }
+
+        const numberOfSkippedTracks: number = failedRequest.numberOfSkippedTracks + 1;
+        await this.playAsync(trackToPlay, isPlayingPreviousTrack, true, numberOfSkippedTracks, this.startPausedAfterFailed(failedRequest));
         return true;
     }
 
@@ -798,7 +1074,7 @@ export class PlaybackService {
      * Continuous play: the queue has ended, so similar songs from the library are added and the first one plays.
      * Returns false when it is off or nothing fits (then playback stops as usual).
      */
-    private async continuePlayingAsync(): Promise<boolean> {
+    private async continuePlayingAsync(startPaused: { skipSeconds: number } | undefined): Promise<boolean> {
         if (this.settings.useContinuousPlay !== true) {
             return false;
         }
@@ -830,7 +1106,7 @@ export class PlaybackService {
                 return false;
             }
 
-            await this.playAsync(next, false);
+            await this.playAsync(next, false, true, 0, startPaused);
             return true;
         } catch (e: unknown) {
             this.logger.error(e, 'Continuous play could not add songs', 'PlaybackService', 'continuePlayingAsync');
@@ -857,6 +1133,13 @@ export class PlaybackService {
             return;
         }
 
+        this._playRequest = {
+            track: preloadedTrack,
+            isPlayingPreviousTrack: false,
+            skipIfUnplayable: true,
+            numberOfSkippedTracks: 0,
+            state: 'started',
+        };
         this.postPlay(preloadedTrack, false);
 
         if (this._isFadingOut) {
@@ -919,7 +1202,23 @@ export class PlaybackService {
         this.trackService.saveSkipCount(this.currentTrack);
     }
 
+    private updateQueueTrackLove(trackWithUpToDateLove: TrackModel): void {
+        for (const track of this.queue.tracks ?? []) {
+            if (track.path === trackWithUpToDateLove.path) {
+                track.love = trackWithUpToDateLove.love;
+            }
+        }
+
+        this.updatePreloadedTrack();
+    }
+
     private initializeSubscriptions(): void {
+        this.subscription.add(
+            this.metadataService.loveSaved$.subscribe((track: TrackModel) => {
+                this.updateQueueTrackLove(track);
+            }),
+        );
+
         this.subscription.add(
             this.audioPlayer.playbackFinished$.subscribe(() => {
                 void this.playbackFinishedHandlerAsync();
@@ -927,13 +1226,21 @@ export class PlaybackService {
         );
 
         this.subscription.add(
-            this.audioPlayer.playbackFailed$.subscribe((audioFilePath: string) => {
-                void this.playbackFailedHandlerAsync(audioFilePath);
+            this.audioPlayer.playbackFailed$.subscribe(() => {
+                void this.playbackFailedHandlerAsync();
             }),
         );
         this.subscription.add(
             this.audioPlayer.playingPreloadedTrack$.subscribe((preloadedTrack: TrackModel) => {
                 void this.playingPreloadedTrackHandler(preloadedTrack);
+            }),
+        );
+
+        this.subscription.add(
+            this.audioOutputDeviceService.usedDeviceRemoved$.subscribe(() => {
+                if (this.canPause) {
+                    this.pause();
+                }
             }),
         );
 
@@ -1145,22 +1452,36 @@ export class PlaybackService {
 
     private async startPausedAsync(track: TrackModel, skipSeconds: number): Promise<void> {
         this.logger.info(`Starting playback paused for track: ${track.path} at ${skipSeconds} seconds`, 'PlaybackService', 'startPaused');
-        await this.audioPlayer.startPausedAsync(track, skipSeconds);
-        this.postPlay(track, false);
-        this.postPause();
-        this.startUpdatingProgress();
+        const playbackStarts: Promise<void> = this.playAsync(track, false, false, 0, { skipSeconds });
+        const playRequest: PlayRequest | undefined = this._playRequest;
+        await playbackStarts;
+
+        if (playRequest === this._playRequest && playRequest?.state === 'started') {
+            // Shows the position at which the track will go on
+            this.startUpdatingProgress();
+        }
+    }
+
+    private isPlayingOrStarting(): boolean {
+        return this.currentTrack != undefined || this._playRequest != undefined;
     }
 
     private async restoreQueueAsync(): Promise<void> {
         // If already playing (e.g. from double-clicking files), do not restore queue.
-        if (this.currentTrack) {
+        if (this.isPlayingOrStarting()) {
             this.logger.info('Playback already in progress, not restoring playback queue', 'PlaybackService', 'restoreQueue');
             return;
         }
 
         this.logger.info('Restoring playback queue', 'PlaybackService', 'restoreQueue');
 
-        const info: QueueRestoreInfo = this.queuePersister.restore();
+        const info: QueueRestoreInfo = await this.queuePersister.restoreAsync();
+
+        // Playback may have started, or be starting, while the files were being read
+        if (this.isPlayingOrStarting()) {
+            return;
+        }
+
         this.queue.restoreTracks(info.tracks, info.playbackOrder);
         this.logger.info(`Restored ${info.tracks.length} tracks to playback queue`, 'PlaybackService', 'restoreQueue');
 
@@ -1171,6 +1492,8 @@ export class PlaybackService {
                 'restoreQueue',
             );
             await this.startPausedAsync(info.playingTrack, info.progressSeconds);
+        } else if (info.tracks.length > 0) {
+            this.mediaSessionService.keepAlive();
         }
     }
 

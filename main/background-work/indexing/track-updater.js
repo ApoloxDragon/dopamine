@@ -2,6 +2,8 @@ const { UpdatingTracksMessage } = require('./messages/updating-tracks-message');
 const { Timer } = require('../common/scheduling/timer');
 const { MathUtils } = require('../common/utils/math-utils');
 
+const batchSize = 100;
+
 class TrackUpdater {
     constructor(trackRepository, trackVerifier, trackFiller, workerProxy, logger, folderReachability = undefined) {
         this.folderReachability = folderReachability;
@@ -22,6 +24,7 @@ class TrackUpdater {
             const isUnreachable = this.folderReachability?.check(tracks) ?? (() => false);
 
             let numberOfUpdatedTracks = 0;
+            const pending = [];
 
             const loggedPercentages = new Set();
 
@@ -40,7 +43,7 @@ class TrackUpdater {
                         this.trackVerifier.isTrackOutOfDate(track)
                     ) {
                         const filledTrack = await this.trackFiller.addFileMetadataToTrack(track, false);
-                        this.trackRepository.updateTrack(filledTrack);
+                        pending.push(filledTrack);
                         numberOfUpdatedTracks++;
 
                         const percentageOfProcessedTracks = MathUtils.calculatePercentage(i + 1, tracks.length);
@@ -66,6 +69,14 @@ class TrackUpdater {
                         'updateTracksThatAreOutOfDateAsync',
                     );
                 }
+
+                if (pending.length === batchSize) {
+                    numberOfUpdatedTracks -= this.#saveTracks(pending.splice(0), 'updateTracksThatAreOutOfDateAsync');
+                }
+            }
+
+            if (pending.length > 0) {
+                numberOfUpdatedTracks -= this.#saveTracks(pending, 'updateTracksThatAreOutOfDateAsync');
             }
 
             timer.stop();
@@ -90,6 +101,7 @@ class TrackUpdater {
             const tracks = this.trackRepository.getAllTracks() ?? [];
             const isUnreachable = this.folderReachability?.check(tracks) ?? (() => false);
             let numberOfUpdatedTracks = 0;
+            const pending = [];
 
             const loggedPercentages = new Set();
 
@@ -101,7 +113,7 @@ class TrackUpdater {
                     }
 
                     const filledTrack = await this.trackFiller.addReplayGainMetadataToTrack(track);
-                    this.trackRepository.updateTrack(filledTrack);
+                    pending.push(filledTrack);
                     numberOfUpdatedTracks++;
 
                     const percentageOfProcessedTracks = MathUtils.calculatePercentage(i + 1, tracks.length);
@@ -125,6 +137,14 @@ class TrackUpdater {
                         'reindexReplayGainForExistingTracks',
                     );
                 }
+
+                if (pending.length === batchSize) {
+                    numberOfUpdatedTracks -= this.#saveTracks(pending.splice(0), 'reindexReplayGainForExistingTracks');
+                }
+            }
+
+            if (pending.length > 0) {
+                numberOfUpdatedTracks -= this.#saveTracks(pending, 'reindexReplayGainForExistingTracks');
             }
 
             timer.stop();
@@ -143,6 +163,23 @@ class TrackUpdater {
                 'TrackUpdater',
                 'reindexReplayGainForExistingTracks',
             );
+        }
+    }
+
+    /** Returns the number of tracks which could not be saved. */
+    #saveTracks(tracks, callerMethod) {
+        try {
+            const failures = this.trackRepository.updateTracks(tracks);
+
+            for (const { track, error } of failures) {
+                this.logger.error(error, `A problem occurred while saving track with path='${track.path}'`, 'TrackUpdater', callerMethod);
+            }
+
+            return failures.length;
+        } catch (e) {
+            this.logger.error(e, `A problem occurred while saving ${tracks.length} tracks`, 'TrackUpdater', callerMethod);
+
+            return tracks.length;
         }
     }
 }

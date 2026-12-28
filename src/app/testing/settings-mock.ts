@@ -10,6 +10,8 @@ export class SettingsMock implements SettingsBase {
     public albumsDefinedByTitle: boolean;
     public albumsDefinedByTitleAndArtist: boolean;
     public albumsRightPaneWidthPercent: number;
+    public pinPlaybackQueue: boolean;
+    public playbackQueuePaneWidthPercent: number;
     public albumsTabSelectedAlbum: string;
     public albumsTabSelectedAlbumOrder: string;
     public albumsTabSelectedTrackOrder: string;
@@ -26,7 +28,7 @@ export class SettingsMock implements SettingsBase {
     public checkForUpdates: boolean;
     public checkForUpdatesIncludesPreReleases: boolean;
     public closeToNotificationArea: boolean;
-    public downloadArtistInformationFromLastFm: boolean;
+    public downloadArtistInformation: boolean;
     public downloadLyricsOnline: boolean;
     public showWaveProgress: boolean = true;
     public smoothPlaybackProgress: boolean = true;
@@ -50,6 +52,7 @@ export class SettingsMock implements SettingsBase {
     public followAlbumCoverColor: boolean;
     public followSystemTheme: boolean;
     public fontSize: number;
+    public zoomPercentage: number;
     public genresLeftPaneWidthPercent: number;
     public genresRightPaneWidthPercent: number;
     public genresTabSelectedAlbum: string;
@@ -61,8 +64,8 @@ export class SettingsMock implements SettingsBase {
     public keepPlaybackControlsVisibleOnNowPlayingPage: boolean;
     public showStopButton: boolean;
     public language: string;
-    public lastFmPassword: string;
     public lastFmSessionKey: string;
+    public lastFmApiKey: string;
     public lastFmUsername: string;
     public listenbrainzToken: string;
     public listenbrainzUsername: string;
@@ -90,6 +93,7 @@ export class SettingsMock implements SettingsBase {
     public showGenresPage: boolean;
     public showIconInNotificationArea: boolean;
     public showLove: boolean;
+    public skipUnlovedTracks: boolean;
     public showAlbumOnNowPlayingPage: boolean;
     public showYearOnNowPlayingPage: boolean;
     public showPlaylistsPage: boolean;
@@ -133,6 +137,8 @@ export class SettingsMock implements SettingsBase {
     public logReplayGainAtTrackStart: boolean;
     public jumpToPlayingSong: boolean;
     public rememberScrollPosition: boolean;
+    public rememberScrollPositionAfterRestart: boolean;
+    public scrollPositions: string = '';
     public showSquareImages: boolean;
     public showAlbumShelves: boolean = true;
     public useSmartShuffle: boolean = false;
@@ -152,11 +158,17 @@ export class SettingsMock implements SettingsBase {
     public miniPlayerAlwaysOnTop: boolean;
     public miniPlayerLockPosition: boolean;
     public miniPlayerAlwaysShowSong: boolean;
-    public showRichLyrics: boolean;
-    public richLyricsLineCount: number;
     public richLyricsFontSize: number;
     public showRefreshNotificationAtStartup: boolean;
     public playOnSingleClick: boolean;
+    public preservePitch: boolean = false;
+    public albumBrowserViewType: number = 2;
+    public albumBrowserShowLyrics: boolean = true;
+    public albumBrowserLyricsBackgroundType: string = 'blurred';
+    public albumBrowserLyricsBlurAmount: number = 50;
+    public miniPlayerShowLyrics: boolean = false;
+    public miniPlayerLyricsBackgroundType: string = 'blurred';
+    public miniPlayerLyricsBlurAmount: number = 50;
 
     public get albumKeyIndex(): string {
         return this.albumKeyIndexMock;

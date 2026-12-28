@@ -1,3 +1,4 @@
+import { FileFormats } from '../../common/application/file-formats';
 import { PlaylistImagePath } from './playlist-image-path';
 
 describe('PlaylistImagePath', () => {
@@ -5,6 +6,11 @@ describe('PlaylistImagePath', () => {
 
     it.each([`/P/Rock-${guid}-.png`, `/P/Rock-${guid}-.JPG`, `/P/Rock-${guid}-.jpeg`])('should recognize our own copy: %s', (imagePath) => {
         expect(PlaylistImagePath.isCreatedByDopamine('/P/Rock', imagePath)).toBe(true);
+    });
+
+    // Otherwise a cover that can be chosen would never be cleaned up.
+    it.each(FileFormats.supportedPlaylistImageExtensions)('should recognize our own copy of every kind of picture: %s', (extension) => {
+        expect(PlaylistImagePath.isCreatedByDopamine('/P/Rock', `/P/Rock-${guid}-${extension}`)).toBe(true);
     });
 
     it.each([

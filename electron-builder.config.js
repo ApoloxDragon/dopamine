@@ -70,6 +70,36 @@ const config = {
             ext: 'wav',
             icon: 'build/wav',
         },
+        {
+            name: 'CAF Files',
+            description: 'CAF Files',
+            ext: 'caf',
+        },
+        {
+            name: 'AAC Files',
+            description: 'AAC Files',
+            ext: 'aac',
+        },
+        {
+            name: 'M4R Files',
+            description: 'M4R Files',
+            ext: 'm4r',
+        },
+        {
+            name: 'OGA Files',
+            description: 'OGA Files',
+            ext: 'oga',
+        },
+        {
+            name: 'MIDI Files',
+            description: 'MIDI Files',
+            ext: ['mid', 'midi'],
+        },
+        {
+            name: 'AIFF Files',
+            description: 'AIFF Files',
+            ext: ['aif', 'aiff', 'aifc'],
+        },
     ],
     nsis: {
         shortcutName: 'Dopamine 3',
@@ -85,7 +115,8 @@ const config = {
     directories: {
         output: 'release',
     },
-    files: ['**/*'],
+    // The build output already contains the SoundFont
+    files: ['**/*', '!src/assets/soundfonts'],
     extraResources: ['LICENSE'],
     win: {
         target: ['nsis'],

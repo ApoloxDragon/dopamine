@@ -24,8 +24,8 @@ describe('LikedRepository', () => {
 
     afterEach(() => database.close());
 
-    it('should be at database version 18 with an empty Liked table', () => {
-        expect(database.pragma('user_version', { simple: true })).toBe(18);
+    it('should be at database version 19 with an empty Liked table', () => {
+        expect(database.pragma('user_version', { simple: true })).toBe(19);
         expect(repository.getAll('album').size).toBe(0);
     });
 

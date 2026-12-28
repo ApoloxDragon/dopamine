@@ -85,5 +85,14 @@
     !insertmacro restoreFileAssociation "m4a" "M4A Files"
     !insertmacro restoreFileAssociation "opus" "OPUS Files"
     !insertmacro restoreFileAssociation "wav" "WAV Files"
+    !insertmacro restoreFileAssociation "caf" "CAF Files"
+    !insertmacro restoreFileAssociation "aac" "AAC Files"
+    !insertmacro restoreFileAssociation "m4r" "M4R Files"
+    !insertmacro restoreFileAssociation "oga" "OGA Files"
+    !insertmacro restoreFileAssociation "mid" "MIDI Files"
+    !insertmacro restoreFileAssociation "midi" "MIDI Files"
+    !insertmacro restoreFileAssociation "aif" "AIFF Files"
+    !insertmacro restoreFileAssociation "aiff" "AIFF Files"
+    !insertmacro restoreFileAssociation "aifc" "AIFF Files"
   ${endif}
 !macroend

@@ -6,7 +6,7 @@ import { Constants } from '../../../../common/application/constants';
 import { AlbumArtworkCacheServiceBase } from '../../../../services/album-artwork-cache/album-artwork-cache.service.base';
 import { AlbumArtworkRepositoryBase } from '../../../../data/repositories/album-artwork-repository.base';
 import { Logger } from '../../../../common/logger';
-import { LastfmApi } from '../../../../common/api/lastfm/lastfm.api';
+import { DownloadServiceBase } from '../../../../services/download/download.service.base';
 import { ImageProcessor } from '../../../../common/image-processor';
 import { ApplicationPaths } from '../../../../common/application/application-paths';
 import { AlbumArtwork } from '../../../../data/entities/album-artwork';
@@ -37,7 +37,7 @@ export class EditAlbumDialogComponent {
         private dialogRef: MatDialogRef<EditAlbumDialogComponent>,
         private albumArtworkCacheService: AlbumArtworkCacheServiceBase,
         private albumArtworkRepository: AlbumArtworkRepositoryBase,
-        private lastfmApi: LastfmApi,
+        private downloadService: DownloadServiceBase,
         private imageProcessor: ImageProcessor,
         private applicationPaths: ApplicationPaths,
         private trackRepository: TrackRepositoryBase,
@@ -77,10 +77,10 @@ export class EditAlbumDialogComponent {
             const title: string = this.album.albumTitle;
 
             if (!StringUtils.isNullOrWhiteSpace(artist) && !StringUtils.isNullOrWhiteSpace(title)) {
-                const lastfmAlbum = await this.lastfmApi.getAlbumInfoAsync(artist, title, false, 'EN');
+                const artworkUrl: string = await this.downloadService.getAlbumArtworkUrlAsync(artist, title);
 
-                if (lastfmAlbum != undefined && !StringUtils.isNullOrWhiteSpace(lastfmAlbum.largestImage())) {
-                    const imageBuffer: Buffer = await this.imageProcessor.convertOnlineImageToBufferAsync(lastfmAlbum.largestImage());
+                if (!StringUtils.isNullOrWhiteSpace(artworkUrl)) {
+                    const imageBuffer: Buffer = await this.imageProcessor.convertOnlineImageToBufferAsync(artworkUrl);
                     await this.imageProcessor.convertImageBufferToFileAsync(imageBuffer, selectedPath);
                     this.desktop.showFileInDirectory(selectedPath);
                     return;
@@ -139,13 +139,13 @@ export class EditAlbumDialogComponent {
                 return;
             }
 
-            const lastfmAlbum = await this.lastfmApi.getAlbumInfoAsync(artist, title, false, 'EN');
+            const artworkUrl: string = await this.downloadService.getAlbumArtworkUrlAsync(artist, title);
 
-            if (lastfmAlbum == undefined || StringUtils.isNullOrWhiteSpace(lastfmAlbum.largestImage())) {
+            if (StringUtils.isNullOrWhiteSpace(artworkUrl)) {
                 return;
             }
 
-            const imageBuffer: Buffer = await this.imageProcessor.convertOnlineImageToBufferAsync(lastfmAlbum.largestImage());
+            const imageBuffer: Buffer = await this.imageProcessor.convertOnlineImageToBufferAsync(artworkUrl);
             const cacheId = await this.albumArtworkCacheService.addArtworkDataToCacheAsync(imageBuffer);
 
             if (cacheId == undefined) {
@@ -161,7 +161,7 @@ export class EditAlbumDialogComponent {
             this.imagePath = 'file:///' + this.applicationPaths.coverArtFullPath(cacheId.id);
             this.shouldRemoveArtwork = false;
         } catch (e: unknown) {
-            this.logger.error(e, 'Could not download album artwork from Last.fm', 'EditAlbumDialogComponent', 'onDownload');
+            this.logger.error(e, 'Could not download album artwork', 'EditAlbumDialogComponent', 'onDownload');
         } finally {
             this.isDownloading = false;
         }

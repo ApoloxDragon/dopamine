@@ -41,6 +41,13 @@ export class OnlineSettingsComponent implements OnInit, OnDestroy {
         return this._listenbrainzSignInState;
     }
 
+    public get lastFmApiKey(): string {
+        return this.settings.lastFmApiKey;
+    }
+    public set lastFmApiKey(v: string) {
+        this.settings.lastFmApiKey = v.trim();
+    }
+
     public get lastFmUserName(): string {
         return this.lastfmProvider.username;
     }
@@ -113,6 +120,10 @@ export class OnlineSettingsComponent implements OnInit, OnDestroy {
 
     public async signInToLastFmAsync(): Promise<void> {
         await this.lastfmProvider.signInAsync();
+    }
+
+    public signOutFromLastFm(): void {
+        this.lastfmProvider.signOut();
     }
 
     public get checkForUpdates(): boolean {

@@ -4,22 +4,26 @@ import { MathExtensions } from '../../../common/math-extensions';
 import { IAudioPlayer } from './i-audio-player';
 import { TrackModel } from '../../track/track-model';
 import { PathUtils } from '../../../common/utils/path-utils';
+import { DecodedAudioSource } from '../decoded-audio-source';
+import { MidiSynthesisProgress } from '../midi/midi-synthesis-progress';
 import { AudioEqualizer } from './audio-equalizer';
 import { EqualizerServiceBase } from '../../equalizer/equalizer.service.base';
 import { SettingsBase } from '../../../common/settings/settings.base';
 
 export class LegacyAudioPlayer implements IAudioPlayer {
     private _audio: HTMLAudioElement;
+    private _nextAudio: HTMLAudioElement;
     private _playbackFinished: Subject<void> = new Subject();
     private _playbackFailed: Subject<string> = new Subject();
     private _playingPreloadedTrack: Subject<TrackModel> = new Subject();
     private _audioContext: AudioContext;
     private _analyser: AnalyserNode;
     private _equalizer: AudioEqualizer;
-    private _mediaElementSource: MediaElementAudioSourceNode | undefined;
     private _isPaused: boolean = false;
     private shouldPauseAfterStarting: boolean = false;
     private skipSecondsAfterStarting: number = 0;
+    private _playRequestId: number = 0;
+    private _isLoading: boolean = false;
 
     // CUE sheet tracks (a range of a single-file album). See docs/cue-support/LOG.md.
     // _cueRange is the range of the current track in the audio file, in seconds; undefined for normal tracks.
@@ -41,6 +45,7 @@ export class LegacyAudioPlayer implements IAudioPlayer {
         private settings: SettingsBase,
     ) {
         this._audio = new Audio();
+        this._nextAudio = new Audio();
         this._audioContext = new AudioContext();
 
         this._analyser = this._audioContext.createAnalyser();
@@ -51,7 +56,11 @@ export class LegacyAudioPlayer implements IAudioPlayer {
         this._analyser.connect(this._audioContext.destination);
         this.equalizerService.register(this._equalizer);
 
-        this.connectVisualizer();
+        // An audio element which was connected to an AudioContext is never garbage collected, not even after disconnecting it.
+        // So, all tracks are played with the same 2 elements.
+        for (const audio of [this._audio, this._nextAudio]) {
+            this._audioContext.createMediaElementSource(audio).connect(this._equalizer.input);
+        }
 
         try {
             // This fails during unit tests because setSinkId() does not exist on HTMLAudioElement
@@ -120,42 +129,66 @@ export class LegacyAudioPlayer implements IAudioPlayer {
     }
 
     public async playAsync(track: TrackModel): Promise<void> {
+        this.shouldPauseAfterStarting = false;
+        this.skipSecondsAfterStarting = 0;
+        await this.loadAndPlayAsync(track);
+    }
+
+    private async loadAndPlayAsync(track: TrackModel): Promise<void> {
         if (track.isCueTrack) {
             await this.playCueTrackAsync(track);
             return;
         }
 
-        this.clearCueState();
-        this._loadedAudioPath = track.path;
+        // Until the next track takes over, the progress is still that of the previous one, so _cueRange stays until then.
+        this.stopCueEndCheck();
+        this._cueTrackFinished = false;
 
-        const playableAudioFilePath: string = PathUtils.createPlayableAudioFilePath(track.path);
-
-        // This is a workaround to fix flickering of OS media controls when switching track from the media controls
-        const tempAudio: HTMLAudioElement = new Audio();
-        tempAudio.volume = this._audio.volume;
-        tempAudio.src = playableAudioFilePath;
-        tempAudio.muted = this._audio.muted;
-        tempAudio.defaultPlaybackRate = this._audio.defaultPlaybackRate;
-        tempAudio.playbackRate = this._audio.playbackRate;
-
-        this._audio.onended = () => {
-            // Intentionally left blank
-        };
-
-        this.releaseAudio(this._audio);
-        this._audio = tempAudio;
-
-        this.connectVisualizer();
-
+        let playableAudioFilePath: string = PathUtils.createPlayableAudioFilePath(track.path);
+        const playRequestId: number = ++this._playRequestId;
+        MidiSynthesisProgress.waitFor(playableAudioFilePath);
         this._isPaused = false;
+        this._isLoading = false;
 
-        const audio: HTMLAudioElement = this._audio;
+        if (DecodedAudioSource.mayNeedDecoding(playableAudioFilePath)) {
+            this._isLoading = true;
+            this._audio.onended = () => {
+                // Intentionally left blank
+            };
+            this._audio.pause();
+
+            playableAudioFilePath = await DecodedAudioSource.resolveAsync(playableAudioFilePath);
+
+            if (playRequestId !== this._playRequestId) {
+                // A newer track was requested, or playback was stopped, while this one was decoding.
+                return;
+            }
+
+            this._isLoading = false;
+        }
+
+        const audio: HTMLAudioElement = this.switchToNextAudio(playableAudioFilePath);
+        this._loadedAudioPath = '';
+        this._cueRange = undefined;
 
         try {
+            if (this._isPaused) {
+                // pause() was called while the track was decoding.
+                this._audio.onended = () => this._playbackFinished.next();
+
+                if (this.shouldPauseAfterStarting) {
+                    await this.skipToSecondsAsync(this.skipSecondsAfterStarting);
+                    this.shouldPauseAfterStarting = false;
+                    this.skipSecondsAfterStarting = 0;
+                }
+
+                return;
+            }
+
             await audio.play();
 
-            if (audio !== this._audio) {
-                // A newer track was requested while this one was starting.
+            if (playRequestId !== this._playRequestId) {
+                // A newer track was requested, or playback was stopped, while this one was starting.
                 return;
             }
 
@@ -163,13 +196,17 @@ export class LegacyAudioPlayer implements IAudioPlayer {
 
             if (this.shouldPauseAfterStarting) {
                 this.pause();
+            }
+
+            if (this.shouldPauseAfterStarting || this.skipSecondsAfterStarting > 0) {
                 await this.skipToSecondsAsync(this.skipSecondsAfterStarting);
                 this.shouldPauseAfterStarting = false;
                 this.skipSecondsAfterStarting = 0;
             }
         } catch (e: unknown) {
-            if (audio !== this._audio) {
-                // play() was aborted because a newer track was requested while this one was starting.
+            if (playRequestId !== this._playRequestId) {
+                // play() was aborted because a newer track was requested (it may still be decoding), or playback was stopped,
+                // while this one was starting. Reporting a failure would skip the newer track.
                 return;
             }
 
@@ -197,10 +234,21 @@ export class LegacyAudioPlayer implements IAudioPlayer {
     public async startPausedAsync(track: TrackModel, skipSeconds: number): Promise<void> {
         this.shouldPauseAfterStarting = true;
         this.skipSecondsAfterStarting = skipSeconds;
-        await this.playAsync(track);
+
+        // Synthesizing MIDI takes seconds. Waiting for it would keep the application on the loading screen.
+        if (/\.midi?$/i.test(track.path)) {
+            void this.loadAndPlayAsync(track);
+            return;
+        }
+
+        await this.loadAndPlayAsync(track);
     }
 
     public stop(): void {
+        MidiSynthesisProgress.waitFor(undefined);
+        this._playRequestId++;
+        this._isLoading = false;
+        this.stopCueEndCheck();
         this._audio.currentTime = this._cueRange?.start ?? 0;
         this._audio.pause();
     }
@@ -211,6 +259,13 @@ export class LegacyAudioPlayer implements IAudioPlayer {
     }
 
     public async resumeAsync(): Promise<void> {
+        if (this._isLoading) {
+            // The track will start playing once decoding completes.
+            this.shouldPauseAfterStarting = false;
+            this._isPaused = false;
+            return;
+        }
+
         await this._audio.play();
         this._isPaused = false;
     }
@@ -227,14 +282,27 @@ export class LegacyAudioPlayer implements IAudioPlayer {
         this._audio.playbackRate = rate;
     }
 
+    public readonly canPreservePitch: boolean = true;
+
+    public setPreservesPitch(preservesPitch: boolean): void {
+        // The two elements swap roles on every track change, so both need it.
+        this._audio.preservesPitch = preservesPitch;
+        this._nextAudio.preservesPitch = preservesPitch;
+    }
+
     // eslint-disable-next-line @typescript-eslint/require-await
     public async skipToSecondsAsync(seconds: number): Promise<void> {
+        if (this._isLoading) {
+            this.skipSecondsAfterStarting = seconds;
+            return;
+        }
+
         // For CUE tracks, seconds are relative to the start of the track.
         this._audio.currentTime = (this._cueRange?.start ?? 0) + seconds;
     }
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    public preloadNext(track: TrackModel): void {
+    public preloadNext(track: TrackModel | undefined): void {
         // Not implemented as not supported by legacy audio player.
     }
 
@@ -251,52 +319,49 @@ export class LegacyAudioPlayer implements IAudioPlayer {
     }
 
     /**
-     * Plays a CUE track: a range of a single-file album. The album file is streamed (never fully decoded in memory).
+     * Plays a CUE track: a range of a single-file album. The album file is streamed: DecodedAudioSource is never used for it,
+     * because that reads whole files into memory.
      *
      * Gapless between CUE tracks: when the end of a track is reached, playbackFinished is emitted but the audio keeps
      * playing. If the next track is the adjacent range of the same file, the element is already at its start, so it is
      * neither reloaded nor seeked: the audio stays continuous and only the reported range changes.
      */
     private async playCueTrackAsync(track: TrackModel): Promise<void> {
+        const playRequestId: number = ++this._playRequestId;
         const start: number = track.cueStartSeconds;
-        const end: number = track.cueEndSeconds;
-        const isSameFile: boolean = this._loadedAudioPath === track.audioPath && this._audio.getAttribute('src') != undefined;
+        // A file that could not be opened must be opened again: it may be on a network share that is back.
+        const isSameFile: boolean =
+            this._loadedAudioPath === track.audioPath &&
+            this._audio.getAttribute('src') != undefined &&
+            this._audio.error == undefined;
 
+        MidiSynthesisProgress.waitFor(undefined);
         this.stopCueEndCheck();
-        this._cueRange = { start, end };
         this._cueTrackFinished = false;
         this._isPaused = false;
 
-        let audio: HTMLAudioElement = this._audio;
-
         if (!isSameFile) {
-            const tempAudio: HTMLAudioElement = new Audio();
-            tempAudio.volume = this._audio.volume;
-            tempAudio.src = PathUtils.createPlayableAudioFilePath(track.audioPath);
-            tempAudio.muted = this._audio.muted;
-            tempAudio.defaultPlaybackRate = this._audio.defaultPlaybackRate;
-            tempAudio.playbackRate = this._audio.playbackRate;
-
-            this._audio.onended = () => {
-                // Intentionally left blank
-            };
-
-            this.releaseAudio(this._audio);
-            this._audio = tempAudio;
+            this.switchToNextAudio(PathUtils.createPlayableAudioFilePath(track.audioPath));
             this._loadedAudioPath = track.audioPath;
-            this.connectVisualizer();
-            audio = tempAudio;
         }
 
+        this._cueRange = { start, end: track.cueEndSeconds };
+        const audio: HTMLAudioElement = this._audio;
+
         try {
-            if (!isSameFile) {
-                await this.loadMetadataAsync(audio, track.audioPath);
+            // Also for the same file: the previous request may have been replaced by this one while the file was loading.
+            this._isLoading = audio.readyState < HTMLMediaElement.HAVE_METADATA;
+
+            if (this._isLoading) {
+                await this.loadMetadataAsync(audio, track.audioPath, playRequestId);
             }
 
-            if (audio !== this._audio || this._cueRange?.start !== start) {
-                // A newer track was requested while this one was loading.
+            if (playRequestId !== this._playRequestId) {
+                // A newer track was requested, or playback was stopped, while this one was loading.
                 return;
             }
+
+            this._isLoading = false;
 
             // Only seek when not already there: a track that follows the previous one in the same file plays on gaplessly.
             if (Math.abs(audio.currentTime - start) > LegacyAudioPlayer.cueContinuityToleranceSeconds) {
@@ -305,41 +370,34 @@ export class LegacyAudioPlayer implements IAudioPlayer {
 
             audio.onended = () => this.finishCueTrack();
 
-            if (audio.paused) {
+            // Not when pause() was called while the file was loading.
+            if (!this._isPaused && (audio.paused || audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA)) {
                 await audio.play();
             }
 
-            if (audio !== this._audio) {
+            if (playRequestId !== this._playRequestId) {
                 return;
             }
 
-            this.startCueEndCheck();
-
             if (this.shouldPauseAfterStarting) {
                 this.pause();
-                await this.skipToSecondsAsync(this.skipSecondsAfterStarting);
-                this.shouldPauseAfterStarting = false;
-                this.skipSecondsAfterStarting = 0;
             }
+
+            await this.finishStartingCueTrackAsync();
         } catch (e: unknown) {
-            if (audio !== this._audio) {
+            if (playRequestId !== this._playRequestId) {
                 return;
             }
 
             if (this._isPaused && e instanceof DOMException && e.name === 'AbortError') {
                 // play() was aborted because pause() was called while the track was starting.
-                this.startCueEndCheck();
-
-                if (this.shouldPauseAfterStarting) {
-                    await this.skipToSecondsAsync(this.skipSecondsAfterStarting);
-                    this.shouldPauseAfterStarting = false;
-                    this.skipSecondsAfterStarting = 0;
-                }
-
+                await this.finishStartingCueTrackAsync();
                 return;
             }
 
             this.logger.error(e, `CUE track failed to load: ${track.path}`, 'LegacyAudioPlayer', 'playCueTrackAsync');
+            this._isLoading = false;
+            this._loadedAudioPath = '';
             this.shouldPauseAfterStarting = false;
             this.skipSecondsAfterStarting = 0;
 
@@ -347,18 +405,28 @@ export class LegacyAudioPlayer implements IAudioPlayer {
         }
     }
 
+    private async finishStartingCueTrackAsync(): Promise<void> {
+        if (this.shouldPauseAfterStarting || this.skipSecondsAfterStarting > 0) {
+            await this.skipToSecondsAsync(this.skipSecondsAfterStarting);
+            this.shouldPauseAfterStarting = false;
+            this.skipSecondsAfterStarting = 0;
+        }
+
+        this.startCueEndCheck();
+    }
+
     /**
      * Waits until the audio file is open. If the <audio> element cannot open it through file:// (media error 4, for
      * example a FLAC whose cover has no MIME type, which Chromium's FFmpeg refuses), it is opened once more through the
      * dopamine-audio:// protocol, which streams the same file with such metadata hidden (main/audio-protocol.js).
      */
-    private async loadMetadataAsync(audio: HTMLAudioElement, audioPath: string): Promise<void> {
+    private async loadMetadataAsync(audio: HTMLAudioElement, audioPath: string, playRequestId: number): Promise<void> {
         try {
             await this.waitForMetadataAsync(audio);
         } catch (e: unknown) {
             const cannotOpen: boolean = audio.error?.code === LegacyAudioPlayer.mediaErrorSourceNotSupported;
 
-            if (!cannotOpen || audio !== this._audio || !audio.src.startsWith('file:')) {
+            if (!cannotOpen || playRequestId !== this._playRequestId || !audio.src.startsWith('file:')) {
                 throw e;
             }
 
@@ -381,6 +449,7 @@ export class LegacyAudioPlayer implements IAudioPlayer {
             const cleanup = (): void => {
                 audio.removeEventListener('loadedmetadata', onLoaded);
                 audio.removeEventListener('error', onError);
+                audio.removeEventListener('abort', onAbort);
             };
             const onLoaded = (): void => {
                 cleanup();
@@ -393,9 +462,20 @@ export class LegacyAudioPlayer implements IAudioPlayer {
                 const reason: string = error != undefined ? ` (media error ${error.code}: ${error.message !== '' ? error.message : 'no message'})` : '';
                 reject(new Error(`Could not load audio metadata for ${audio.src}${reason}`));
             };
+            // The element was released for another track. It is used again later, so the listeners must not stay on it.
+            const onAbort = (): void => {
+                if (audio === this._audio) {
+                    // Of an earlier release: this event comes late.
+                    return;
+                }
+
+                cleanup();
+                reject(new Error('Loading was aborted'));
+            };
 
             audio.addEventListener('loadedmetadata', onLoaded);
             audio.addEventListener('error', onError);
+            audio.addEventListener('abort', onAbort);
         });
     }
 
@@ -448,23 +528,30 @@ export class LegacyAudioPlayer implements IAudioPlayer {
         this._playbackFinished.next();
     }
 
-    private clearCueState(): void {
-        this.stopCueEndCheck();
-        this._cueRange = undefined;
-        this._cueTrackFinished = false;
-    }
+    /** Loads the file in the other audio element, which becomes the current one. Returns it. */
+    private switchToNextAudio(source: string): HTMLAudioElement {
+        // This is a workaround to fix flickering of OS media controls when switching track from the media controls
+        const audio: HTMLAudioElement = this._nextAudio;
+        audio.volume = this._audio.volume;
+        audio.src = source;
+        audio.muted = this._audio.muted;
+        audio.defaultPlaybackRate = this._audio.defaultPlaybackRate;
+        audio.playbackRate = this._audio.playbackRate;
 
-    private connectVisualizer(): void {
-        // Each track gets a new HTMLAudioElement, and therefore a new MediaElementAudioSourceNode. The previous
-        // source node must be disconnected: connected nodes are never garbage collected and keep being processed
-        // on the audio render thread, so leaking one per track makes playback glitch more and more over time.
-        this._mediaElementSource?.disconnect();
-        this._mediaElementSource = this._audioContext.createMediaElementSource(this._audio);
-        this._mediaElementSource.connect(this._equalizer.input);
+        const previousAudio: HTMLAudioElement = this._audio;
+        previousAudio.onended = () => {
+            // Intentionally left blank
+        };
+
+        this._nextAudio = previousAudio;
+        this._audio = audio;
+        this.releaseAudio(previousAudio);
+
+        return audio;
     }
 
     private releaseAudio(audio: HTMLAudioElement): void {
-        // Free the decoder and media resources held by an element that is no longer used.
+        // Free the decoder and media resources held by an element until it's used for another track.
         audio.pause();
         audio.removeAttribute('src');
         audio.load();

@@ -36,6 +36,13 @@ export class SettingsStore {
             this.data.downloadArtistImages = this.data.showArtistImages;
             changed = true;
         }
+        if ('downloadArtistInformationFromLastFm' in this.data) {
+            if (!('downloadArtistInformation' in this.data)) {
+                this.data.downloadArtistInformation = this.data.downloadArtistInformationFromLastFm;
+            }
+            delete this.data.downloadArtistInformationFromLastFm;
+            changed = true;
+        }
         if ('artistSortPrefixes' in this.data) {
             if (!('sortPrefixes' in this.data)) {
                 this.data.sortPrefixes = this.data.artistSortPrefixes;
@@ -43,7 +50,7 @@ export class SettingsStore {
             delete this.data.artistSortPrefixes;
             changed = true;
         }
-        for (const key of ['ignoreArtistSortPrefixes', 'ignoreAlbumSortPrefixes', 'ignoreGenreSortPrefixes']) {
+        for (const key of ['ignoreArtistSortPrefixes', 'ignoreAlbumSortPrefixes', 'ignoreGenreSortPrefixes', 'lastFmPassword']) {
             if (key in this.data) {
                 delete this.data[key];
                 changed = true;

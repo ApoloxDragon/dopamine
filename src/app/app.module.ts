@@ -29,6 +29,12 @@ import { AppComponent } from './app.component';
 import { FanartApi } from './common/api/fanart/fanart.api';
 import { GitHubApi } from './common/api/git-hub/git-hub.api';
 import { LastfmApi } from './common/api/lastfm/lastfm.api';
+import { DownloadServiceBase } from './services/download/download.service.base';
+import { DownloadService } from './services/download/download.service';
+import { LastfmDownloadProvider } from './services/download/lastfm-download.provider';
+import { WikipediaDownloadProvider } from './services/download/wikipedia-download.provider';
+import { WikipediaApi } from './common/api/wikipedia/wikipedia.api';
+import { FanartDownloadProvider } from './services/download/fanart-download.provider';
 import { AlbumKeyGenerator } from './data/album-key-generator';
 import { DatabaseFactory } from './data/database-factory';
 import { DatabaseMigrator } from './data/database-migrator';
@@ -318,6 +324,8 @@ import { CoverPlayerVolumeControlComponent } from './ui/components/mini-players/
 import { VolumeIconComponent } from './ui/components/volume-icon/volume-icon.component';
 import { EditTracksDialogComponent } from './ui/components/dialogs/edit-tracks-dialog/edit-tracks-dialog.component';
 import { InfoDialogComponent } from './ui/components/dialogs/info-dialog/info-dialog.component';
+import { TrackInformationDialogComponent } from './ui/components/dialogs/track-information-dialog/track-information-dialog.component';
+import { AudioPropertiesReader } from './common/metadata/audio-properties-reader';
 import { IterableMenuComponent } from './ui/components/common/iterable-menu.component';
 import { SrtLyricsGetter } from './services/lyrics/srt-lyrics-getter';
 import { HighlightsComponent } from './ui/components/highlights/highlights.component';
@@ -326,7 +334,10 @@ import { EditSmartPlaylistDialogComponent } from './ui/components/dialogs/edit-s
 import { HighlightsPlaybackPaneComponent } from './ui/components/highlights/highlights-playback-pane/highlights-playback-pane.component';
 import { WindowDraggableDirective } from './ui/directives/window-draggable.directive';
 import { ControlsVisibilityDirective, ControlTooltipDirective } from './ui/directives/controls-visibility.directive';
+import { DockablePaneComponent } from './ui/components/collection/dockable-pane/dockable-pane.component';
 import { PaneWidthLimitsDirective } from './ui/directives/pane-width-limits.directive';
+import { ElementWidthDirective } from './ui/directives/element-width.directive';
+import { VirtualScrollResizeDirective } from './ui/directives/virtual-scroll-resize.directive';
 import { EditAlbumDialogComponent } from './ui/components/dialogs/edit-album-dialog/edit-album-dialog.component';
 import { ListenbrainzApi } from './common/api/listenbrainz/listenbrainz.api';
 import { ArtistArtworkRepositoryBase } from './data/repositories/artist-artwork-repository.base';
@@ -381,6 +392,8 @@ export function settingsInitializerFactory(settings: SettingsBase) {
         WebviewDirective,
         WindowDraggableDirective,
         PaneWidthLimitsDirective,
+        ElementWidthDirective,
+        VirtualScrollResizeDirective,
         ControlsVisibilityDirective,
         ControlTooltipDirective,
         CdkVirtualScrollViewportPatchDirective,
@@ -397,6 +410,7 @@ export function settingsInitializerFactory(settings: SettingsBase) {
         InputDialogComponent,
         ErrorDialogComponent,
         InfoDialogComponent,
+        TrackInformationDialogComponent,
         LicenseDialogComponent,
         EditColumnsDialogComponent,
         EqualizerDialogComponent,
@@ -467,6 +481,7 @@ export function settingsInitializerFactory(settings: SettingsBase) {
         AlbumBrowserComponent,
         TrackBrowserComponent,
         PlaybackQueueComponent,
+        DockablePaneComponent,
         NowPlayingComponent,
         HighlightsComponent,
         AlbumPlaceholderComponent,
@@ -556,12 +571,18 @@ export function settingsInitializerFactory(settings: SettingsBase) {
         ElectronService,
         DatabaseFactory,
         FileMetadataFactory,
+        AudioPropertiesReader,
         AlbumKeyGenerator,
         ArtistsKeyGenerator,
         MimeTypes,
         ImageProcessor,
         CachedAlbumArtworkGetter,
         LastfmApi,
+        LastfmDownloadProvider,
+        FanartDownloadProvider,
+        WikipediaDownloadProvider,
+        WikipediaApi,
+        { provide: DownloadServiceBase, useClass: DownloadService },
         ListenbrainzApi,
         Logger,
         Hacks,

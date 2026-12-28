@@ -24,6 +24,7 @@ export class CueAwareAudioPlayer implements IAudioPlayer {
     private _volume: number | undefined;
     private _replayGainMultiplier: number | undefined;
     private _playbackRate: number | undefined;
+    private _preservesPitch: boolean | undefined;
     private _audioOutputDeviceId: string | undefined;
 
     public constructor(
@@ -90,16 +91,25 @@ export class CueAwareAudioPlayer implements IAudioPlayer {
         this.forEachPlayer((p) => p.setPlaybackRate(rate));
     }
 
+    /** Depends on the player that is active: the gapless player cannot, the CUE player can. */
+    public get canPreservePitch(): boolean {
+        return this._active.canPreservePitch;
+    }
+
+    public setPreservesPitch(preservesPitch: boolean): void {
+        this._preservesPitch = preservesPitch;
+        this.forEachPlayer((p) => p.setPreservesPitch(preservesPitch));
+    }
+
     public async skipToSecondsAsync(seconds: number): Promise<void> {
         await this._active.skipToSecondsAsync(seconds);
     }
 
-    public preloadNext(track: TrackModel): void {
+    public preloadNext(track: TrackModel | undefined): void {
         // Never let the gapless/crossfade player preload a CUE track: it would decode the whole album file.
         // The streaming CUE player does not need a preload to continue gaplessly within a file.
-        if (!track.isCueTrack) {
-            this.mainPlayer.preloadNext(track);
-        }
+        // The main player must still forget what it preloaded before, or it would play that instead of the CUE track.
+        this.mainPlayer.preloadNext(track?.isCueTrack === true ? undefined : track);
     }
 
     public getAudio(): HTMLAudioElement | undefined {
@@ -147,6 +157,10 @@ export class CueAwareAudioPlayer implements IAudioPlayer {
 
             if (this._playbackRate != undefined) {
                 cuePlayer.setPlaybackRate(this._playbackRate);
+            }
+
+            if (this._preservesPitch != undefined) {
+                cuePlayer.setPreservesPitch(this._preservesPitch);
             }
 
             if (this._audioOutputDeviceId != undefined) {

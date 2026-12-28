@@ -33,6 +33,7 @@ describe('indexing worker integration', () => {
         const database = new Database(databaseFile);
         database.exec(`
             CREATE TABLE Folder (FolderID INTEGER PRIMARY KEY, Path TEXT, ShowInCollection INTEGER);
+            CREATE TABLE ExcludedFolder (ExcludedFolderID INTEGER PRIMARY KEY, FolderID INTEGER, Path TEXT);
             CREATE TABLE FolderTrack (FolderID INTEGER, TrackID INTEGER);
             CREATE TABLE RemovedTrack (TrackID INTEGER, Path TEXT, DateRemoved INTEGER);
             CREATE TABLE Track (
@@ -98,6 +99,46 @@ describe('indexing worker integration', () => {
                 { NewRating: 8, Love: 1, PlayCount: 3, IndexingSuccess: 1 },
                 { NewRating: 8, Love: 1, PlayCount: 3, IndexingSuccess: 1 },
             ]);
+
+            const getSampleRates = () => database.prepare('SELECT SampleRate FROM Track ORDER BY Path').pluck().all();
+            database.exec(`
+                UPDATE Track SET SampleRate = 1;
+                CREATE TRIGGER reject_update BEFORE UPDATE ON Track WHEN NEW.Path LIKE '%track2.wav'
+                BEGIN SELECT RAISE(ROLLBACK, 'batch failure'); END;
+            `);
+            await runWorker('always');
+            expect(getSampleRates()).toEqual([1, 1]);
+
+            database.exec(`
+                DROP TRIGGER reject_update;
+                CREATE TRIGGER reject_update BEFORE UPDATE ON Track WHEN NEW.Path LIKE '%track2.wav'
+                BEGIN SELECT RAISE(ABORT, 'individual failure'); END;
+            `);
+            await runWorker('always');
+            expect(getSampleRates()).toEqual([8000, 1]);
+
+            // Excluding an indexed folder removes its tracks; including it again adds them back.
+            database.exec('DROP TRIGGER reject_update;');
+            const skipped = path.join(music, 'skip');
+            const skippedFile = path.join(skipped, 'track3.wav');
+            fs.mkdirSync(skipped);
+            fs.writeFileSync(skippedFile, wav);
+            const getPaths = () => database.prepare('SELECT Path FROM Track ORDER BY Path').pluck().all();
+
+            await runWorker('always');
+            expect(getPaths()).toContain(skippedFile);
+
+            database.prepare('INSERT INTO ExcludedFolder (FolderID, Path) VALUES (1, ?)').run(skipped);
+            await runWorker('outdated');
+            expect(getPaths()).toEqual([file, secondFile]);
+            expect(database.prepare('SELECT COUNT(*) FROM FolderTrack').pluck().get()).toBe(2);
+            expect(database.prepare('SELECT COUNT(*) FROM RemovedTrack').pluck().get()).toBe(0);
+
+            database.exec('DELETE FROM ExcludedFolder;');
+            await runWorker('outdated');
+            expect(getPaths()).toContain(skippedFile);
+            fs.unlinkSync(skippedFile);
+            fs.rmdirSync(skipped);
         } finally {
             database.close();
             fs.unlinkSync(file);
@@ -112,5 +153,5 @@ describe('indexing worker integration', () => {
             }
             fs.rmdirSync(directory);
         }
-    });
+    }, 30000);
 });
