@@ -27,7 +27,11 @@ export class CollectionService implements CollectionServiceBase {
 
         // Safety guard: a CUE track shares its audio file with every other track of the album. Deleting "its file"
         // would delete the whole album, so CUE tracks are never deleted here (see docs/cue-support/DRAFTS.md, D1).
-        const cueTracks: TrackModel[] = tracks.filter((x) => x.isCueTrack);
+        // The Folders view shows the audio file itself, as one long song that is not a CUE track (D8), so the file is checked too.
+        // If the library cannot be read, this throws and nothing is deleted.
+        const cueAudioPaths: Set<string> = new Set((this.trackRepository.getCueAudioPaths() ?? []).map((x) => this.getComparablePath(x)));
+        const isCueTrackOrFile = (x: TrackModel): boolean => x.isCueTrack || cueAudioPaths.has(this.getComparablePath(x.path));
+        const cueTracks: TrackModel[] = tracks.filter((x) => isCueTrackOrFile(x));
 
         if (cueTracks.length > 0) {
             this.logger.warn(
@@ -36,7 +40,7 @@ export class CollectionService implements CollectionServiceBase {
                 'deleteTracksAsync',
             );
             couldDeleteAllTracks = false;
-            tracks = tracks.filter((x) => !x.isCueTrack);
+            tracks = tracks.filter((x) => !isCueTrackOrFile(x));
         }
 
         this.trackRepository.deleteTracks(tracks.map((x) => x.id));
@@ -65,5 +69,13 @@ export class CollectionService implements CollectionServiceBase {
         this.collectionChanged.next();
 
         return couldDeleteAllTracks;
+    }
+
+    /** Windows paths can differ in case and separators and still be one file. In doubt a file is kept, not deleted. */
+    private getComparablePath(path: string): string {
+        return path
+            .replace(/[\\/]+/g, '/')
+            .normalize('NFC')
+            .toLowerCase();
     }
 }
