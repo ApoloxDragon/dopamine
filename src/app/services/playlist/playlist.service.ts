@@ -14,6 +14,7 @@ import { PlaylistDecoder } from './playlist-decoder';
 import { PlaylistEntry } from './playlist-entry';
 import { PlaylistFileManager } from './playlist-file-manager';
 import { PlaylistModel } from './playlist-model';
+import { PlaylistNameTakenError } from './playlist-name';
 import { PlaylistServiceBase } from './playlist.service.base';
 import { TrackServiceBase } from '../track/track.service.base';
 import { FileAccessBase } from '../../common/io/file-access.base';
@@ -203,19 +204,13 @@ export class PlaylistService implements PlaylistServiceBase {
         }
 
         try {
-            const allPlaylistTracks: TrackModel[] = await this.decodePlaylistAsync(playlistPath);
-            const playlistTracksAfterRemoval: TrackModel[] = [];
-            const trackPathsToRemove: string[] = tracksToRemove.map((x) => x.path);
-
-            for (const playlistTrack of allPlaylistTracks) {
-                if (!trackPathsToRemove.includes(playlistTrack.path)) {
-                    playlistTracksAfterRemoval.push(playlistTrack);
-                }
-            }
+            // Uses the playlist entries instead of the tracks, to keep tracks which are unavailable (e.g. on an unplugged drive).
+            const playlistEntries: PlaylistEntry[] = await this.playlistDecoder.decodePlaylistAsync(playlistPath);
+            const trackPathsToRemove: Set<string> = new Set(tracksToRemove.map((x) => x.path.toLowerCase()));
 
             await this.fileAccess.replaceMultiLineTextInFileAsync(
                 playlistPath,
-                playlistTracksAfterRemoval.map((x) => x.path),
+                playlistEntries.filter((x) => !trackPathsToRemove.has(x.decodedPath.toLowerCase())).map((x) => x.referencePath),
             );
         } catch (e: unknown) {
             this.logger.error(
@@ -261,15 +256,22 @@ export class PlaylistService implements PlaylistServiceBase {
         try {
             if (playlist.isDefault) {
                 playlist = this.playlistFileManager.createPlaylist(this.activePlaylistFolder, newName);
+                newName = playlist.name;
                 this.logger.info(`Created new playlist '${playlist.path}'`, 'PlaylistService', 'updatePlaylistDetailsAsync');
             }
 
             await this.playlistFileManager.updatePlaylistAsync(playlist, newName, newImagePath);
-
-            this.playlistsChanged.next();
         } catch (e: unknown) {
             this.logger.error(e, 'Could not update playlist details', 'PlaylistService', 'updatePlaylistDetailsAsync');
+
+            if (e instanceof PlaylistNameTakenError) {
+                throw e;
+            }
+
             throw new Error(e instanceof Error ? e.message : 'Unknown error');
+        } finally {
+            // Also after a failure: the playlist can be created or renamed already, when only its cover could not be copied.
+            this.playlistsChanged.next();
         }
     }
 
@@ -393,10 +395,16 @@ export class PlaylistService implements PlaylistServiceBase {
 
     private async updatePlaylistFileAsync(playlistPath: string, tracks: TrackModel[]): Promise<void> {
         try {
-            await this.fileAccess.replaceMultiLineTextInFileAsync(
-                playlistPath,
-                tracks.map((x) => x.path),
+            const playlistEntries: PlaylistEntry[] = await this.playlistDecoder.decodePlaylistAsync(playlistPath);
+            const orderedPaths: string[] = tracks.map((x) => x.path);
+            const availablePaths: Set<string> = new Set(orderedPaths.map((x) => x.toLowerCase()));
+
+            // Tracks which are unavailable (e.g. on an unplugged drive) keep their position in the playlist, and their line as it was
+            const paths: string[] = playlistEntries.map((x) =>
+                availablePaths.has(x.decodedPath.toLowerCase()) ? (orderedPaths.shift() ?? x.referencePath) : x.referencePath,
             );
+
+            await this.fileAccess.replaceMultiLineTextInFileAsync(playlistPath, [...paths, ...orderedPaths]);
         } catch (e: unknown) {
             this.logger.error(e, `Could not update tracks in playlist '${playlistPath}'`, 'PlaylistService', 'updatePlaylistFileAsync');
             throw new Error(e instanceof Error ? e.message : 'Unknown error');

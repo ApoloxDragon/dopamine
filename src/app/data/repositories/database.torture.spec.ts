@@ -75,6 +75,19 @@ describe('Database torture', () => {
 
     afterEach(() => database.close());
 
+    it('finds the audio files of CUE albums, once each, also when they are hidden or not indexed yet', () => {
+        const insert = database.prepare(
+            `INSERT INTO Track (Artists, AlbumArtists, Genres, TrackTitle, AlbumTitle, Path, SafePath, FileName, IndexingSuccess, NeedsIndexing, AudioPath)
+             VALUES ('', '', '', '', '', ?, ?, '', 0, 1, ?)`,
+        );
+        const audioPaths: string[] = ["/hidden/O'Brien 100% | 1.flac", '/hidden/🦎.flac'];
+
+        audioPaths.forEach((x) => [1, 2].forEach((n) => insert.run(`${x}|${n}`, `${x}|${n}`, x)));
+        insert.run('/hidden/empty.flac', '/hidden/empty.flac', '');
+
+        expect(tracks.getCueAudioPaths()?.sort()).toEqual(audioPaths.sort());
+    });
+
     const artistsOf = (result: any[] | undefined): string[] => (result ?? []).map((t: any) => t.artists as string).sort();
     const rule = (field: string, operator: string, value: string): SmartPlaylistRule => ({ field, operator, value }) as SmartPlaylistRule;
     const smart = (rules: SmartPlaylistRule[], limitValue?: number, match: 'all' | 'any' = 'all'): any[] | undefined =>

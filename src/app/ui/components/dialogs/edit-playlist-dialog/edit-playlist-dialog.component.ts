@@ -3,6 +3,8 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { Constants } from '../../../../common/application/constants';
 import { StringUtils } from '../../../../common/utils/string-utils';
 import { PlaylistData } from '../../../../services/dialog/playlist-data';
+import { DialogServiceBase } from '../../../../services/dialog/dialog.service.base';
+import { PlaylistNameTakenError } from '../../../../services/playlist/playlist-name';
 import { PlaylistServiceBase } from '../../../../services/playlist/playlist.service.base';
 import { TranslatorServiceBase } from '../../../../services/translator/translator.service.base';
 import { DesktopBase } from '../../../../common/io/desktop.base';
@@ -20,6 +22,7 @@ export class EditPlaylistDialogComponent implements OnInit {
         private playlistService: PlaylistServiceBase,
         private translatorService: TranslatorServiceBase,
         private desktop: DesktopBase,
+        private dialogService: DialogServiceBase,
     ) {
         dialogRef.disableClose = true;
     }
@@ -76,7 +79,12 @@ export class EditPlaylistDialogComponent implements OnInit {
         try {
             await this.playlistService.updatePlaylistDetailsAsync(this.data.playlist, this.playlistName, this.playlistImagePath);
         } catch (e: unknown) {
-            // TODO
+            // Everything else is logged by the service.
+            if (e instanceof PlaylistNameTakenError) {
+                this.dialogService.showErrorDialog(
+                    await this.translatorService.getAsync('playlist-name-already-exists', { playlistName: e.playlistName }),
+                );
+            }
         }
     }
 }

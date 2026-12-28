@@ -11,6 +11,7 @@ export abstract class FileAccessBase {
     public abstract getDateModifiedInTicks(fileOrDirectory: string): number;
     public abstract getDateCreatedInTicks(fileOrDirectory: string): number;
     public abstract pathExists(pathToCheck: string): boolean;
+    public abstract isPathTaken(newPath: string, currentPath?: string): boolean;
     public abstract pathExistsAsync(pathToCheck: string): Promise<boolean>;
     public abstract getFileSizeInBytes(filePath: string): number;
     public abstract createFullDirectoryPathIfDoesNotExist(directoryPath: string): void;
@@ -18,7 +19,7 @@ export abstract class FileAccessBase {
     public abstract createFile(filePath: string): void;
     public abstract getDirectoryPath(directoryOrFilePath: string): string;
     public abstract deleteFileIfExistsAsync(filePath: string): Promise<void>;
-    public abstract deleteDirectoryRecursively(directoryPath: string): void;
+    public abstract deleteDirectoryIfEmptyAsync(directoryPath: string): Promise<boolean>;
     public abstract renameFileOrDirectory(oldPath: string, newPath: string): void;
     public abstract getDirectoryOrFileName(directoryOrFilePath: string): string;
     public abstract getFileContentAsString(filePath: string): string;

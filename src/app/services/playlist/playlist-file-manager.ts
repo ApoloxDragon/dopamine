@@ -5,13 +5,16 @@ import { FileFormats } from '../../common/application/file-formats';
 import { GuidFactory } from '../../common/guid.factory';
 import { Logger } from '../../common/logger';
 import { PlaylistFolderModel } from '../playlist-folder/playlist-folder-model';
+import { PlaylistImagePath } from './playlist-image-path';
 import { PlaylistModel } from './playlist-model';
 import { PlaylistModelFactory } from './playlist-model-factory';
+import { PlaylistName } from './playlist-name';
 import { FileAccessBase } from '../../common/io/file-access.base';
 import { CollectionUtils } from '../../common/utils/collections-utils';
 import { FileValidator } from '../../common/validation/file-validator';
 import { DesktopBase } from '../../common/io/desktop.base';
 import { StringUtils } from '../../common/utils/string-utils';
+import { TextSanitizer } from '../../common/text-sanitizer';
 
 @Injectable()
 export class PlaylistFileManager {
@@ -25,6 +28,7 @@ export class PlaylistFileManager {
         private desktop: DesktopBase,
         private fileAccess: FileAccessBase,
         private logger: Logger,
+        private textSanitizer: TextSanitizer,
     ) {
         this.initialize();
     }
@@ -83,7 +87,7 @@ export class PlaylistFileManager {
                 let playlistImagePath: string = '';
 
                 if (previousPath != undefined && this.isProposedPlaylistImagePathValid(playlistPath, previousPath)) {
-                    playlistImagePath = previousPath;
+                    playlistImagePath = this.findCreatedImagePathBefore(sortedFilePathsInPath, index) ?? previousPath;
                 } else if (nextPath != undefined && this.isProposedPlaylistImagePathValid(playlistPath, nextPath)) {
                     playlistImagePath = nextPath;
                 }
@@ -102,6 +106,23 @@ export class PlaylistFileManager {
         return playlists;
     }
 
+    // A picture of the user can sit between the playlist and the cover that was chosen in Dopamine. The chosen cover wins.
+    private findCreatedImagePathBefore(sortedFilePaths: string[], playlistIndex: number): string | undefined {
+        const playlistPath: string = sortedFilePaths[playlistIndex];
+
+        for (let i = playlistIndex - 1; i >= 0 && this.isProposedPlaylistImagePathValid(playlistPath, sortedFilePaths[i]); i--) {
+            if (this.isImageCreatedByDopamine(playlistPath, sortedFilePaths[i])) {
+                return sortedFilePaths[i];
+            }
+        }
+
+        return undefined;
+    }
+
+    private isImageCreatedByDopamine(playlistPath: string, imagePath: string): boolean {
+        return PlaylistImagePath.isCreatedByDopamine(this.fileAccess.getPathWithoutExtension(playlistPath), imagePath);
+    }
+
     private isProposedPlaylistImagePathValid(playlistPath: string, proposedPlaylistImagePath: string): boolean {
         const playlistPathWithoutExtension: string = this.fileAccess.getPathWithoutExtension(playlistPath);
 
@@ -113,7 +134,10 @@ export class PlaylistFileManager {
     }
 
     public createPlaylist(playlistFolder: PlaylistFolderModel, playlistName: string): PlaylistModel {
-        const playlistPath: string = this.fileAccess.combinePath([playlistFolder.path, `${playlistName}${FileFormats.m3u}`]);
+        const fileName: string = this.getFileNameWithoutExtension(playlistName);
+        PlaylistName.ensureNotTaken(this.fileAccess, playlistFolder.path, fileName);
+
+        const playlistPath: string = this.fileAccess.combinePath([playlistFolder.path, `${fileName}${FileFormats.m3u}`]);
         const newPlaylist: PlaylistModel = this.playlistModelFactory.create(this._playlistsParentFolderPath, playlistPath, '', false);
         this.fileAccess.createFile(playlistPath);
 
@@ -122,7 +146,13 @@ export class PlaylistFileManager {
 
     public async deletePlaylistAsync(playlist: PlaylistModel): Promise<void> {
         await this.fileAccess.deleteFileIfExistsAsync(playlist.path);
-        await this.fileAccess.deleteFileIfExistsAsync(playlist.imagePath);
+        await this.deletePlaylistImageAsync(playlist);
+    }
+
+    private async deletePlaylistImageAsync(playlist: PlaylistModel): Promise<void> {
+        if (this.isImageCreatedByDopamine(playlist.path, playlist.imagePath)) {
+            await this.fileAccess.deleteFileIfExistsAsync(playlist.imagePath);
+        }
     }
 
     public async updatePlaylistAsync(playlist: PlaylistModel, newName: string, newImagePath: string): Promise<void> {
@@ -132,18 +162,35 @@ export class PlaylistFileManager {
             playlistPath = this.updatePlaylistPath(playlist, newName);
         }
 
-        await this.fileAccess.deleteFileIfExistsAsync(playlist.imagePath);
-
+        // Copy before deleting: when the cover was not changed, the new image is the old one.
         if (newImagePath !== Constants.emptyImage) {
             this.createPlaylistImage(playlistPath, newImagePath);
         }
+
+        await this.deletePlaylistImageAsync(playlist);
     }
 
     private updatePlaylistPath(playlist: PlaylistModel, newName: string): string {
-        const newPlaylistPath: string = this.fileAccess.changeFileName(playlist.path, newName);
-        this.fileAccess.renameFileOrDirectory(playlist.path, newPlaylistPath);
+        const fileName: string = this.getFileNameWithoutExtension(newName);
+        const newPlaylistPath: string = this.fileAccess.changeFileName(playlist.path, fileName);
+
+        if (newPlaylistPath !== playlist.path) {
+            PlaylistName.ensureNotTaken(this.fileAccess, this.fileAccess.getDirectoryPath(playlist.path), fileName, playlist.path);
+            this.fileAccess.renameFileOrDirectory(playlist.path, newPlaylistPath);
+        }
 
         return newPlaylistPath;
+    }
+
+    // A name such as "../../Music/x" must not leave the playlist folder.
+    private getFileNameWithoutExtension(playlistName: string): string {
+        const fileName: string = this.textSanitizer.sanitize(playlistName);
+
+        if (StringUtils.isNullOrWhiteSpace(fileName)) {
+            throw new Error(`Playlist name '${playlistName}' cannot be used as a file name`);
+        }
+
+        return fileName;
     }
 
     private createPlaylistImage(playlistPath: string, selectedImagePath: string): void {

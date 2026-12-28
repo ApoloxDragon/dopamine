@@ -155,6 +155,15 @@ export class TrackRepository implements TrackRepositoryBase {
         return tracks;
     }
 
+    /** The audio files that hold the songs of a CUE sheet, also in folders that are hidden from the collection. */
+    public getCueAudioPaths(): string[] | undefined {
+        const database: any = this.databaseFactory.create();
+        const statement = database.prepare(`SELECT DISTINCT AudioPath AS audioPath FROM Track WHERE AudioPath <> '';`);
+        const rows: { audioPath: string }[] = statement.all();
+
+        return rows.map((x) => x.audioPath);
+    }
+
     public getAlbumDataThatNeedsIndexing(albumKeyIndex: string): AlbumData[] | undefined {
         const database = this.databaseFactory.create();
 
