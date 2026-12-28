@@ -2,6 +2,8 @@
 
 **Both apps (Dopamine and the Flick fork), history, decisions and open work: `docs/HANDOFF.md`.**
 
+**Every change follows `docs/SECURE-CODING.md`.**
+
 **Read `docs/SESSION-NOTES.md` first** (current state, known traps, commands and their times) and update it when you learn
 something that cost time to find out.
 

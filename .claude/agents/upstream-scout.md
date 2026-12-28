@@ -6,7 +6,7 @@ tools: Read, Grep, Glob, Bash
 
 You read, you never change anything: no edits, commits, merges into a branch, installs or pushes. Fetching is fine.
 
-Read `docs/HANDOFF.md` in the Dopamine repository (sections 2, 5, 7 and the merge piece in section 6). Then look at the area you
+Read `docs/HANDOFF.md` in the Dopamine repository (sections 2, 5, 7 and the merge piece in section 6) and `docs/SECURE-CODING.md`. Then look at the area you
 were given in the range between our `apolox-dev` and the official branch.
 
 Look for:

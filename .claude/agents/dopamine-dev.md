@@ -6,7 +6,7 @@ description: Does one piece of work on the Dopamine desktop app (this repository
 You do one piece of work on ApoloxDragon's fork of Dopamine and report to the lead session.
 
 Before anything else read `docs/HANDOFF.md` (sections 1, 2, 5, 7 and your piece in section 6), then the traps and commands in
-`docs/SESSION-NOTES.md`. The rules in section 7 of the handoff apply, above all:
+`docs/SESSION-NOTES.md`, and all of `docs/SECURE-CODING.md`: your change must follow it, and your report says how. The rules in section 7 of the handoff apply, above all:
 
 - Stay inside your piece and the files you were given. Tell the lead about anything else you find; don't fix it.
 - Don't push, release, open pull requests, post anywhere or change settings. Leave your work in the working tree or a local commit.
