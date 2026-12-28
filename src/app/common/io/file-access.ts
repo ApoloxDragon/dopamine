@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { randomBytes } from 'crypto';
 import * as events from 'events';
 import * as fs from 'fs-extra';
 import * as os from 'os';
@@ -274,7 +275,16 @@ export class FileAccess implements FileAccessBase {
 
     public async replaceMultiLineTextInFileAsync(filePath: string, textLines: string[]): Promise<void> {
         const multiLineText: string = textLines.join(os.EOL);
-        await fs.outputFile(filePath, `${multiLineText}${os.EOL}`);
+        // Written to another file first, so that a full disk or a crash cannot leave half a file behind.
+        const temporaryPath: string = path.join(path.dirname(filePath), `dopamine-${randomBytes(8).toString('hex')}.tmp`);
+
+        try {
+            await fs.writeFile(temporaryPath, `${multiLineText}${os.EOL}`, { flag: 'wx' });
+            await fs.rename(temporaryPath, filePath);
+        } catch (e: unknown) {
+            await this.deleteFileIfExistsAsync(temporaryPath);
+            throw e;
+        }
     }
 
     public async clearFileContentsAsync(filePath: string): Promise<void> {

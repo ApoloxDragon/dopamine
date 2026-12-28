@@ -143,9 +143,7 @@ describe('EditSmartPlaylistDialogComponent', () => {
         });
 
         it('should not lose the playlist when saving under a new name fails', async () => {
-            jest.spyOn(fileAccess, 'writeToFile').mockImplementation(() => {
-                throw new Error('ENOSPC');
-            });
+            jest.spyOn(fileAccess, 'replaceMultiLineTextInFileAsync').mockRejectedValue(new Error('ENOSPC'));
 
             await saveAsync('Jazz');
 

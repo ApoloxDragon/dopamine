@@ -13,6 +13,7 @@ import { CollectionUtils } from '../../common/utils/collections-utils';
 import { FileValidator } from '../../common/validation/file-validator';
 import { DesktopBase } from '../../common/io/desktop.base';
 import { StringUtils } from '../../common/utils/string-utils';
+import { TextSanitizer } from '../../common/text-sanitizer';
 
 @Injectable()
 export class PlaylistFileManager {
@@ -26,6 +27,7 @@ export class PlaylistFileManager {
         private desktop: DesktopBase,
         private fileAccess: FileAccessBase,
         private logger: Logger,
+        private textSanitizer: TextSanitizer,
     ) {
         this.initialize();
     }
@@ -131,7 +133,8 @@ export class PlaylistFileManager {
     }
 
     public createPlaylist(playlistFolder: PlaylistFolderModel, playlistName: string): PlaylistModel {
-        const playlistPath: string = this.fileAccess.combinePath([playlistFolder.path, `${playlistName}${FileFormats.m3u}`]);
+        const fileName: string = this.getFileNameWithoutExtension(playlistName);
+        const playlistPath: string = this.fileAccess.combinePath([playlistFolder.path, `${fileName}${FileFormats.m3u}`]);
         const newPlaylist: PlaylistModel = this.playlistModelFactory.create(this._playlistsParentFolderPath, playlistPath, '', false);
         this.fileAccess.createFile(playlistPath);
 
@@ -165,10 +168,21 @@ export class PlaylistFileManager {
     }
 
     private updatePlaylistPath(playlist: PlaylistModel, newName: string): string {
-        const newPlaylistPath: string = this.fileAccess.changeFileName(playlist.path, newName);
+        const newPlaylistPath: string = this.fileAccess.changeFileName(playlist.path, this.getFileNameWithoutExtension(newName));
         this.fileAccess.renameFileOrDirectory(playlist.path, newPlaylistPath);
 
         return newPlaylistPath;
+    }
+
+    // A name such as "../../Music/x" must not leave the playlist folder.
+    private getFileNameWithoutExtension(playlistName: string): string {
+        const fileName: string = this.textSanitizer.sanitize(playlistName);
+
+        if (StringUtils.isNullOrWhiteSpace(fileName)) {
+            throw new Error(`Playlist name '${playlistName}' cannot be used as a file name`);
+        }
+
+        return fileName;
     }
 
     private createPlaylistImage(playlistPath: string, selectedImagePath: string): void {

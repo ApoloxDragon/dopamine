@@ -55,6 +55,7 @@ describe('PlaylistFileManager', () => {
             desktopMock.object,
             fileAccess,
             Mock.ofType<Logger>().object,
+            new TextSanitizer(),
         );
 
         const playlistServiceMock: IMock<PlaylistServiceBase> = Mock.ofType<PlaylistServiceBase>();
@@ -154,6 +155,29 @@ describe('PlaylistFileManager', () => {
         it('should delete the cover when it is removed', async () => {
             write('Rock.m3u', `Rock-${guid1}-.png`);
             await manager.updatePlaylistAsync(await getPlaylistAsync('Rock.m3u'), 'Rock', Constants.emptyImage);
+            expect(names()).toEqual(['Rock.m3u']);
+        });
+    });
+
+    describe('names that are not file names', () => {
+        it.each(['../Escaped', '..\\Escaped', '/etc/Escaped', '../../../Escaped'])('should stay in the folder: %s', async (name) => {
+            write('Rock.m3u');
+            await manager.updatePlaylistAsync(await getPlaylistAsync('Rock.m3u'), name, Constants.emptyImage);
+            const created: PlaylistModel = manager.createPlaylist(new PlaylistFolderModel('Folder', folderPath, true), `${name} 2`);
+
+            expect(names()).toHaveLength(2);
+            expect(path.dirname(created.path)).toEqual(folderPath);
+            expect(fs.readdirSync(playlistsPath)).toEqual(['Folder']);
+            expect(fs.readdirSync(root)).toEqual(['Dopamine']);
+        });
+
+        it.each(['', '  ', '..', '???', '/', '\0'])('should refuse a name without usable characters: %j', async (name) => {
+            write('Rock.m3u');
+            const playlist: PlaylistModel = await getPlaylistAsync('Rock.m3u');
+
+            await expect(manager.updatePlaylistAsync(playlist, name, Constants.emptyImage)).rejects.toThrow('cannot be used');
+            expect(() => manager.createPlaylist(new PlaylistFolderModel('Folder', folderPath, true), name)).toThrow('cannot be used');
+
             expect(names()).toEqual(['Rock.m3u']);
         });
     });

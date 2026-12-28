@@ -381,7 +381,7 @@ export class EditSmartPlaylistDialogComponent implements OnInit {
                 this.fileAccess.renameFileOrDirectory(existingPath, filePath);
             }
 
-            this.fileAccess.writeToFile(filePath, xml);
+            await this.fileAccess.replaceMultiLineTextInFileAsync(filePath, [xml]);
 
             // Handle playlist image. Copy before deleting: when the cover was not changed, the new image is the old one.
             if (this.playlistImagePath !== Constants.emptyImage && !StringUtils.isNullOrWhiteSpace(this.playlistImagePath)) {
