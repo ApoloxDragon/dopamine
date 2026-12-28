@@ -7,9 +7,8 @@ What a new session needs to know without finding it out again. Facts that took t
 
 - History, decisions, the Flick fork and open work in pieces: `HANDOFF.md`.
 - **Official Dopamine 3.1.0 has a `migration15` of its own. Ours (CUE) is on users' computers: theirs must become 19.** `HANDOFF.md`, D1.
-- **3.4.0-apolox is released** (2026-12-22; official Dopamine up to 4cb094f5; 3.3.4's changes are part of it). Its published deb
-  passes the smoke test. **3.4.1** is being collected on `apolox-dev` (official
-  Dopamine up to 1fb6d52f, its 3.0.14).
+- **3.4.1-apolox is released** (2026-12-28; official Dopamine up to 1fb6d52f). Data-loss and security fixes; the published deb passes the
+  smoke test. No ARM Mac build (see Traps). **Next:** merge official 3.1.0, plan in `merge-3.1.0.md` and `HANDOFF.md` D1.
 - **Work directly on `apolox-dev`** (owner's choice), no `claude/...` branches. A release: PR `apolox-dev` → `apolox-master` →
   `release.yml` on `apolox-master` with `publish=true`. **Nothing is released without the owner saying so.**
 - A scheduled Claude task looks for new official changes every Monday at noon and reports to the owner; it changes nothing.
