@@ -559,6 +559,8 @@ export class PlaybackService {
     private async playAsync(trackToPlay: TrackModel, isPlayingPreviousTrack: boolean): Promise<void> {
         // A new track always starts at full volume, even if a pause or stop was fading out.
         this.resetFade();
+        // The next track of the previous one must not be preloaded into this one.
+        clearTimeout(this._preloadTimeoutId);
         await this.audioPlayer.playAsync(trackToPlay);
         this.postPlay(trackToPlay, isPlayingPreviousTrack);
 
@@ -588,6 +590,8 @@ export class PlaybackService {
     }
 
     private preloadNextTrackAfterDelay(): void {
+        clearTimeout(this._preloadTimeoutId);
+
         if (this.loopMode === LoopMode.One) {
             return;
         }
@@ -595,9 +599,6 @@ export class PlaybackService {
         const nextTrack: TrackModel | undefined = this.queue.getNextTrack(this.currentTrack, this.loopMode === LoopMode.All);
 
         if (nextTrack) {
-            if (this._preloadTimeoutId !== undefined && this._preloadTimeoutId !== null) {
-                clearTimeout(this._preloadTimeoutId);
-            }
             this._preloadTimeoutId = setTimeout(
                 () => {
                     if (this.currentTrack === undefined) {
@@ -687,6 +688,10 @@ export class PlaybackService {
 
         if (this.stopAfterCurrentTrack) {
             this.stopPlayback(0);
+            return;
+        }
+
+        if (this.stopIfFadingOutToStop()) {
             return;
         }
 
@@ -843,12 +848,33 @@ export class PlaybackService {
             return;
         }
 
+        if (this.stopIfFadingOutToStop()) {
+            return;
+        }
+
         if (this.loopMode === LoopMode.One && this.currentTrack != undefined) {
             await this.playAsync(this.currentTrack, false);
             return;
         }
 
         this.postPlay(preloadedTrack, false);
+
+        if (this._isFadingOut) {
+            // pause() was called and is still fading out: the audio pauses when the fade ends.
+            this.postPause();
+        }
+    }
+
+    /** The song ended while a stop (sleep timer) was still fading out: stops now instead of going on with the next song. */
+    private stopIfFadingOutToStop(): boolean {
+        if (!this._isFadingOut || this._isPlaying) {
+            return false;
+        }
+
+        this.audioPlayer.stop();
+        this.resetFade();
+
+        return true;
     }
 
     private notifyOfCurrentTrackFinished(): void {

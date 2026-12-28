@@ -16,7 +16,7 @@ class LastfmApi {
             parameters.set('lang', languageCode);
         }
 
-        const jsonResponse = await this.#performGetRequestAsync(method, parameters, false);
+        const jsonResponse = await this.#performGetRequestAsync(method, parameters);
         const lastfmAlbum = new LastfmAlbum();
 
         if (this.#isJsonResponseValid(jsonResponse)) {
@@ -43,22 +43,22 @@ class LastfmApi {
             const size = images[i].size;
 
             if (size === imageSize) {
-                return images[i]['#text'];
+                return typeof images[i]['#text'] === 'string' ? images[i]['#text'].replace(/^http:\/\//i, 'https://') : '';
             }
         }
 
         return '';
     }
 
-    async #performGetRequestAsync(method, parameters, isSecure) {
+    async #performGetRequestAsync(method, parameters) {
         const searchParams = new URLSearchParams();
         parameters.forEach((value, key) => {
             searchParams.append(key, value);
             searchParams.append('format', 'json');
         });
 
-        const url = `${await this.#getMethodUrl(method, isSecure)}&${searchParams.toString()}`;
-        const response = await fetch(url, { method: 'GET' });
+        const url = `${this.#getMethodUrl(method)}&${searchParams.toString()}`;
+        const response = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(10000) });
 
         if (response.ok) {
             return await response.json();
@@ -67,8 +67,8 @@ class LastfmApi {
         return undefined;
     }
 
-    async #getMethodUrl(method, isSecure) {
-        return `${isSecure ? 'https' : 'http'}://ws.audioscrobbler.com/2.0/?method=${method}`;
+    #getMethodUrl(method) {
+        return `https://ws.audioscrobbler.com/2.0/?method=${method}`;
     }
 }
 
