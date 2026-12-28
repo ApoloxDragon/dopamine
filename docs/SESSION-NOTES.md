@@ -45,6 +45,8 @@ What a new session needs to know without finding it out again. Facts that took t
   since upstream's 4cb094f5), not in one component's scss.
 - **An upstream merge without conflicts can still break the build:** look for files they moved or deleted that our code uses, and
   for fixes both sides made (the same constructor argument twice). New Spanish texts arrive in English; `i18n.spec.ts` lists them.
+- **Lint baseline is 151 since the merge of official 3.1.0** (was 113): 38 new complaints are in official's own new code (images, Wikipedia,
+  album sorting, MIDI, dock). Fix them one file at a time when touching those files, and lower `scripts/dev/lint-baseline.txt`.
 - **An album without a cover has `Constants.emptyImage`** (transparent, truthy) as its picture.
 - **`tar` is pinned to 8** (7 has high advisories), and version 8 refuses streams: `node-gyp` must be 13, and `pacote` cannot unpack
   (Angular's tools only look up versions with it, `ng update` works). Sessions install with `--ignore-scripts` and have cached
