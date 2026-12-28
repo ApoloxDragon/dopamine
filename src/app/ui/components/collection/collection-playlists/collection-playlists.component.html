@@ -23,7 +23,7 @@
                     class="p-3 fill"
                     [tracks]="this.tracks | tracksFilter: this.searchService.delayedSearchText"
                     [tracksPersister]="this.tracksPersister"
-                    [canReorder]="!this.searchService.delayedSearchText"
+                    [canReorder]="!this.searchService.delayedSearchText && this.canRemoveFromPlaylist"
                     [canRemoveFromPlaylist]="this.canRemoveFromPlaylist"
                     scrollPositionKey="playlists-tracks"
                 ></app-playlist-track-browser></div
