@@ -1,4 +1,5 @@
 import type { BasicMIDI, BasicSoundBank } from 'spessasynth_core';
+import { checkMidiFile } from '../../../../../main/metadata/midi-file-check';
 import { yieldToEventLoopAsync } from '../alac/alac-to-wav';
 
 // MIDI files contain notes instead of audio, so they are synthesized using a General MIDI SoundFont.
@@ -18,12 +19,15 @@ const MAX_DURATION_SECONDS = 60 * 60;
 let soundBankPromise: Promise<BasicSoundBank> | undefined;
 
 export async function midiToWavAsync(data: Uint8Array, onProgress?: (percentage: number) => void): Promise<Uint8Array[]> {
+    checkMidiFile(data);
+
     // Loaded on demand, so it doesn't slow down the start of the application
     const { BasicMIDI, SpessaSynthProcessor, SpessaSynthSequencer } = await import('spessasynth_core');
     const midi: BasicMIDI = BasicMIDI.fromArrayBuffer(data.slice().buffer);
 
-    if (midi.duration > MAX_DURATION_SECONDS) {
-        throw new Error(`MIDI file is too long: ${midi.duration} seconds`);
+    // Also refuses NaN, which a file without a time division has
+    if (!(midi.duration <= MAX_DURATION_SECONDS)) {
+        throw new Error(`MIDI file has an invalid duration or is too long: ${midi.duration} seconds`);
     }
 
     const synthesizer = new SpessaSynthProcessor(SAMPLE_RATE, { eventsEnabled: false });

@@ -1,6 +1,7 @@
 // Keep ESM loading in the external Node loader, including in Angular's bundle.
 const { loadEsm } = require('load-esm');
 const { promises: fs } = require('fs');
+const { checkMidiFile, checkMidiFileSize } = require('./midi-file-check');
 exports.updateFile = async (path, patch, rating) => {
     const { MediaFile, updateFile } = await loadEsm('music-metadata');
     const id3 = /\.(mp3|wav|aac)$/i.test(path);
@@ -161,8 +162,11 @@ const readExtraCafTags = (tags) => {
 const splitAtNull = (values) => values.flatMap((value) => value.split('\0')).filter((value) => value !== '');
 // music-metadata doesn't support MIDI files
 const readMidi = async (path) => {
+    checkMidiFileSize((await fs.stat(path)).size);
+    const data = new Uint8Array(await fs.readFile(path));
+    checkMidiFile(data);
     const { BasicMIDI } = await loadEsm('spessasynth_core');
-    const midi = BasicMIDI.fromArrayBuffer(new Uint8Array(await fs.readFile(path)).buffer);
+    const midi = BasicMIDI.fromArrayBuffer(data.buffer);
     return {
         common: { title: midi.getName()?.trim() },
         // Includes the 2 seconds which the player adds to let the last notes ring out

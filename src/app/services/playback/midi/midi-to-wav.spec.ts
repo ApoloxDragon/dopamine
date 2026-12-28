@@ -48,6 +48,21 @@ describe('midiToWavAsync', () => {
         expect(fullScale).toBeLessThan(5);
     });
 
+    it('should reject a damaged file at once, instead of filling up the memory', async () => {
+        // The track says that it is 4 GB long
+        const damagedFile: Uint8Array = midiFile.slice();
+        damagedFile[18] = 0xff;
+
+        await expect(midiToWavAsync(damagedFile)).rejects.toThrow('Damaged MIDI file');
+    });
+
+    it('should reject a file whose duration is not a number', async () => {
+        const fileWithoutTimeDivision: Uint8Array = midiFile.slice();
+        fileWithoutTimeDivision[13] = 0;
+
+        await expect(midiToWavAsync(fileWithoutTimeDivision)).rejects.toThrow('invalid duration');
+    });
+
     it('should reject data which is not MIDI', async () => {
         await expect(midiToWavAsync(new Uint8Array([1, 2, 3, 4]))).rejects.toThrow();
     });

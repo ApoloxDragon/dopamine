@@ -10,6 +10,40 @@ jest.mock('load-esm', () => ({ loadEsm: jest.fn() }));
 const mockFileWithoutId3Tag = () =>
     jest.spyOn(fs, 'open').mockResolvedValue({ read: async () => ({ bytesRead: 0 }), close: async () => {} });
 
+describe('MIDI files', () => {
+    const midiFile = Buffer.from('4d546864000000060000000100604d54726b0000000d00903c648140803c0000ff2f00', 'hex');
+    const fromArrayBuffer = jest.fn();
+
+    beforeEach(() => {
+        jest.resetAllMocks();
+        loadEsm.mockResolvedValue({
+            BasicMIDI: { fromArrayBuffer: fromArrayBuffer.mockReturnValue({ getName: () => 'Song', duration: 1 }) },
+        });
+        jest.spyOn(fs, 'stat').mockImplementation(async () => ({ size: midiFile.length }));
+        jest.spyOn(fs, 'readFile').mockImplementation(async () => midiFile);
+    });
+
+    it('reads the title and duration', async () => {
+        expect(await readMetadata('song.mid')).toMatchObject({ title: 'Song', durationInMilliseconds: 3000 });
+    });
+
+    it('does not give a damaged file to the MIDI library: it would use up the memory and stop the indexing', async () => {
+        const damaged = Buffer.from(midiFile);
+        damaged[18] = 0xff;
+        fs.readFile.mockImplementation(async () => damaged);
+
+        await expect(readMetadata('song.mid')).rejects.toThrow('Damaged MIDI file');
+        expect(fromArrayBuffer).not.toHaveBeenCalled();
+    });
+
+    it('does not read a file that is too large', async () => {
+        fs.stat.mockImplementation(async () => ({ size: 2 ** 31 }));
+
+        await expect(readMetadata('song.mid')).rejects.toThrow('too large');
+        expect(fs.readFile).not.toHaveBeenCalled();
+    });
+});
+
 describe('metadata read policies', () => {
     let parseFile;
 
@@ -40,10 +74,12 @@ describe('metadata read policies', () => {
 
     it('reads the CAF tags which music-metadata does not map', async () => {
         const native = {
-            CAF: Object.entries({ 'album artist': 'Someone', 'Disc Number': '1/2', lyrics: 'La la', comment: 'Nice' }).map(([id, value]) => ({
-                id,
-                value,
-            })),
+            CAF: Object.entries({ 'album artist': 'Someone', 'Disc Number': '1/2', lyrics: 'La la', comment: 'Nice' }).map(
+                ([id, value]) => ({
+                    id,
+                    value,
+                }),
+            ),
         };
         parseFile.mockResolvedValue({ common: { title: 'Title' }, format: {}, native });
         expect(await readMetadata('track.caf')).toMatchObject({
@@ -241,7 +277,15 @@ describe('readAudioProperties', () => {
     it('maps the technical properties of the audio', async () => {
         parseFile.mockResolvedValue({
             common: {},
-            format: { codec: 'FLAC', bitrate: 912345, sampleRate: 96000, bitsPerSample: 24, numberOfChannels: 2, duration: 2, lossless: true },
+            format: {
+                codec: 'FLAC',
+                bitrate: 912345,
+                sampleRate: 96000,
+                bitsPerSample: 24,
+                numberOfChannels: 2,
+                duration: 2,
+                lossless: true,
+            },
             native: {},
         });
 
