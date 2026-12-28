@@ -59,4 +59,50 @@ describe('LastfmApi', () => {
         expect(error.message).toBe("Last.fm request 'artist.getInfo' failed (system)");
         expect(error.stack).not.toContain('api_key');
     });
+
+    it('should not give the session key away in the error when the answer to signing in is broken', async () => {
+        fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve().then(() => JSON.parse('{"key":SECRET}') as unknown) });
+
+        const error: Error = await api.getMobileSessionAsync('user', 'password').then(
+            () => new Error('should have failed'),
+            (e: Error) => e,
+        );
+
+        expect(error.message).toBe("Last.fm request 'auth.getMobileSession' failed (SyntaxError)");
+        expect(error.stack).not.toContain('SECRET');
+    });
+
+    // The app is built with the browser version of node-fetch: only an abort signal works there, a 'timeout' option is ignored.
+    it.each(requests)('should give up on %s when Last.fm does not answer', async (method, request) => {
+        const controller = new AbortController();
+        const timeout = jest.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+        fetchMock.mockImplementation(
+            (_: string, options: { signal: AbortSignal }) =>
+                new Promise((_resolve, reject) =>
+                    options.signal.addEventListener('abort', () => reject(new DOMException('signal timed out', 'TimeoutError'))),
+                ),
+        );
+
+        try {
+            const pending = request();
+            controller.abort();
+
+            await expect(pending).rejects.toThrow(`Last.fm request '${method}' failed (TimeoutError)`);
+            expect(timeout).toHaveBeenCalledWith(10000);
+        } finally {
+            timeout.mockRestore();
+        }
+    });
+
+    it('should only return encrypted image addresses', async () => {
+        const image = [
+            { size: 'large', '#text': 'http://lastfm.example/a.jpg' },
+            { size: 'mega', '#text': 'file:///etc/passwd' },
+        ];
+        fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ album: { image } }) });
+
+        const album = await api.getAlbumInfoAsync('artist', 'album', true, 'en');
+
+        expect([album.imageMega, album.largestImage()]).toEqual(['', 'https://lastfm.example/a.jpg']);
+    });
 });

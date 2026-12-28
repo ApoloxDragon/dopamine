@@ -43,7 +43,7 @@ class LastfmApi {
             const size = images[i].size;
 
             if (size === imageSize) {
-                return images[i]['#text'];
+                return typeof images[i]['#text'] === 'string' ? images[i]['#text'].replace(/^http:\/\//i, 'https://') : '';
             }
         }
 
@@ -58,7 +58,7 @@ class LastfmApi {
         });
 
         const url = `${this.#getMethodUrl(method)}&${searchParams.toString()}`;
-        const response = await fetch(url, { method: 'GET' });
+        const response = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(10000) });
 
         if (response.ok) {
             return await response.json();
