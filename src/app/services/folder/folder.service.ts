@@ -60,8 +60,8 @@ export class FolderService implements FolderServiceBase {
     public addExcludedFolder(folder: FolderModel, path: string): boolean {
         const root: string = this.normalizePathForComparison(folder.path).replace(/\/$/, '');
 
-        // Only subfolders of the collection folder can be excluded.
-        if (!this.normalizePathForComparison(path).startsWith(`${root}/`)) {
+        // Only subfolders of the collection folder can be excluded, and '/music/..' is not one of '/music'.
+        if (!this.normalizePathForComparison(path).startsWith(`${root}/`) || path.split(/[\\/]/).includes('..')) {
             return false;
         }
 

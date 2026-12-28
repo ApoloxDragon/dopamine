@@ -6,6 +6,7 @@ import { FolderService } from './folder.service';
 import { SubfolderModel } from './subfolder-model';
 import { FolderRepositoryBase } from '../../data/repositories/folder-repository.base';
 import { FileAccessBase } from '../../common/io/file-access.base';
+import { ExcludedFolder } from '../../data/entities/excluded-folder';
 import { Folder } from '../../data/entities/folder';
 import { NotificationServiceBase } from '../notification/notification.service.base';
 
@@ -205,6 +206,48 @@ describe('FolderService', () => {
 
             // Assert
             expect(foldersHaveChanged).toBeTruthy();
+        });
+    });
+
+    describe('addExcludedFolder', () => {
+        const createFolderModel = (path: string): FolderModel => {
+            const folder: Folder = new Folder(path);
+            folder.folderId = 3;
+
+            return new FolderModel(folder);
+        };
+
+        it.each([
+            ['/music', '/music/Rock'],
+            ['/music/', '/music/Rock/Live'],
+            ['/', '/music'],
+            ['C:\\Music', 'c:\\music\\Rock'],
+            ['D:\\', 'D:\\Rock'],
+            ['\\\\server\\share', '\\\\Server\\share\\Rock'],
+            ['/music', '/music/...And Justice For All'],
+        ])('should exclude a folder inside %s: %s', (folderPath, path) => {
+            expect(service.addExcludedFolder(createFolderModel(folderPath), path)).toBe(true);
+
+            folderRepositoryMock.verify(
+                (x) => x.addExcludedFolder(It.is<ExcludedFolder>((y) => y.folderId === 3 && y.path === path)),
+                Times.once(),
+            );
+        });
+
+        // The songs in an excluded folder are removed from the collection.
+        it.each([
+            ['/music', '/music'],
+            ['/music', '/music/'],
+            ['/music/Rock', '/music/Rock and Roll'],
+            ['/music/Rock', '/music'],
+            ['/music', '/music/..'],
+            ['/music', '/music/Rock/../../other'],
+            ['C:\\Music', 'C:\\Music\\..\\Other'],
+            ['/music', ''],
+        ])('should not exclude, for %s, the folder %p', (folderPath, path) => {
+            expect(service.addExcludedFolder(createFolderModel(folderPath), path)).toBe(false);
+
+            folderRepositoryMock.verify((x) => x.addExcludedFolder(It.isAny()), Times.never());
         });
     });
 

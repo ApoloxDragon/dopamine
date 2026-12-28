@@ -3,7 +3,15 @@ const path = require('path');
 class FolderExclusions {
     constructor(excludedPaths = [], ignoreCase = process.platform === 'win32') {
         this.ignoreCase = ignoreCase;
-        this.excludedPaths = new Set(excludedPaths.map((x) => this.#normalize(x)));
+        this.excludedPaths = new Set(excludedPaths.filter(FolderExclusions.#isWholePath).map((x) => this.#normalize(x)));
+    }
+
+    /**
+     * Songs in an excluded folder are removed from the collection, so only a complete path counts. An empty or relative one would
+     * mean the folder the application was started from, and '/music/..' everything next to the music.
+     */
+    static #isWholePath(excludedPath) {
+        return typeof excludedPath === 'string' && path.isAbsolute(excludedPath) && !excludedPath.split(/[\\/]/).includes('..');
     }
 
     get isEmpty() {

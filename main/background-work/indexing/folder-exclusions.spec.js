@@ -18,4 +18,22 @@ describe('FolderExclusions', () => {
         expect(new FolderExclusions(['/Music/ABC'], true).isExcludedDirectory('/music/abc')).toBeTruthy();
         expect(new FolderExclusions(['/Music/ABC'], false).isExcludedDirectory('/music/abc')).toBeFalsy();
     });
+
+    it.each(['', '.', 'music', '..', '/music/..', '/music/Rock/../..', null, undefined])(
+        'should not exclude anything for %p, which is not a complete path',
+        (excludedPath) => {
+            const exclusions = new FolderExclusions([excludedPath], false);
+
+            expect(exclusions.isEmpty).toBeTruthy();
+            expect(exclusions.isInExcludedDirectory('/music/Rock/a.mp3')).toBeFalsy();
+            expect(exclusions.isInExcludedDirectory(`${process.cwd()}/a.mp3`)).toBeFalsy();
+        },
+    );
+
+    it('should still use folders with dots in their name', () => {
+        const exclusions = new FolderExclusions(['/music/...And Justice For All', '/music/a..b'], false);
+
+        expect(exclusions.isInExcludedDirectory('/music/...And Justice For All/One.mp3')).toBeTruthy();
+        expect(exclusions.isInExcludedDirectory('/music/a..b/One.mp3')).toBeTruthy();
+    });
 });
