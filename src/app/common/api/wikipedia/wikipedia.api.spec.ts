@@ -48,4 +48,33 @@ describe('WikipediaApi', () => {
 
         expect(result?.introduction).toEqual('Short.');
     });
+
+    it('should give up when Wikipedia does not answer in time', async () => {
+        const originalTimeout = AbortSignal.timeout;
+        const requestedTimes: number[] = [];
+        AbortSignal.timeout = (milliseconds: number) => {
+            requestedTimes.push(milliseconds);
+            return AbortSignal.abort();
+        };
+        // Like the window's fetch: it knows no 'timeout' option, only a signal.
+        fetchMock.mockImplementation(
+            (_: string, options: { signal?: AbortSignal }) =>
+                new Promise((_resolve, reject) => {
+                    if (options.signal?.aborted === true) {
+                        reject(new Error('aborted'));
+                    }
+                }),
+        );
+
+        try {
+            const result: unknown = await Promise.race([
+                new WikipediaApi().getArticleAsync('Q1', 'en').catch((e: Error) => e.message),
+                new Promise((resolve) => setTimeout(() => resolve('still waiting'), 100)),
+            ]);
+
+            expect([result, requestedTimes]).toEqual(['aborted', [4000]]);
+        } finally {
+            AbortSignal.timeout = originalTimeout;
+        }
+    });
 });

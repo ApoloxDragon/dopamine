@@ -18,6 +18,8 @@ interface ExtractResponse {
 
 @Injectable()
 export class WikipediaApi {
+    private static readonly timeoutMs: number = 4000;
+
     // An introduction shorter than this is extended with the paragraphs which follow it, up to the preferred length
     private readonly shortIntroductionLength: number = 300;
     private readonly preferredLength: number = 600;
@@ -93,7 +95,12 @@ export class WikipediaApi {
     }
 
     private async getAsync<T>(url: string): Promise<T> {
-        const response = await fetch(url, { method: 'GET', headers: { 'User-Agent': this.userAgent }, timeout: 4000 });
+        // Not node-fetch's own 'timeout' option: the app is built with its browser version (the window's fetch), which ignores it.
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: { 'User-Agent': this.userAgent },
+            signal: AbortSignal.timeout(WikipediaApi.timeoutMs) as never,
+        });
 
         if (!response.ok) {
             throw new Error(`Request to ${new URL(url).host} failed with HTTP status ${response.status} (${response.statusText})`);
