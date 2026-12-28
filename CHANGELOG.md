@@ -50,6 +50,8 @@ newest fixes from official Dopamine. ApoloxDragon's fork of Dopamine, based on D
 
 - Windows: if you installed Dopamine in a folder with other files of yours, move those files out **before** you update. The
   uninstaller of the version you have now still empties that folder, for example `Music\Dopamine`, where playlists are kept.
+- There is no version for Macs with an Apple chip (M1 and newer) in this release: GitHub had no machine to build it on. The Intel
+  version runs on them. It will come back as soon as it can be built.
 - The Windows and Mac versions are built and tested automatically, but nobody has tried them by hand yet, and the Windows installer
   has changed. If something is off there, let us know.
 
