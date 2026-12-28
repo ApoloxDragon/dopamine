@@ -118,7 +118,14 @@ Effort: **M** medium, **H** high (tell the owner before starting when you don't 
 
 ### Dopamine
 
-**D1. Merge official 3.1.0 (H, first).** 102 commits, 361 files, 32 conflicts (list: `git merge-tree --write-tree --name-only
+**D0. Data loss in our release, before D1 (H).** From `merge-3.1.0.md`, for 3.4.1:
+- The Windows updater and uninstaller delete everything in the install folder (`aed8fdac`, `b4d38734`).
+- CUE songs added to a normal playlist are never shown, and the next edit deletes them: `FileValidator.isPlayableAudioFile` tests
+  `album.flac|3` as a file. Official has no fix.
+- A database from official 3.1.0 fails in our app (their 15 is not our 15): a repair at startup that adds only what is missing.
+- Playlist folders, overwriting names, offline songs: on `apolox-dev` once the agents of 2026-12-28 are merged.
+
+**D1. Merge official 3.1.0 (H).** The prepared plan is `merge-3.1.0.md`; read it before this. 102 commits, 361 files, 32 conflicts (list: `git merge-tree --write-tree --name-only
 origin/apolox-dev upstream/master`).
 - **Database clash:** their new `migration15` (excluded folders) has the number of our CUE migration, which is on users' computers.
   Ours are 15 to 18 and stay. Theirs becomes **19**, and must work on a database that has our 18. Test: a fresh database, one from
