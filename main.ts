@@ -19,6 +19,7 @@ import { DiscordApiCommand } from './main/api/discord/discord-api-command';
 import { DiscordApiCommandType } from './main/api/discord/discord-api-command-type';
 import { FileAccess } from './main/common/io/file-access';
 import { SettingsStore } from './main/common/settings/settings-store';
+import { isWebAddress } from './main/web-address';
 
 /**
  * Command line parameters
@@ -449,14 +450,29 @@ function createMainWindow(): void {
     });
     setTimeout(() => showMainWindow('timeout'), 10000);
 
-    // Makes links open in external browser
+    // Makes links open in external browser. A link can come from an online text (biographies), so only web pages are opened.
+    const openInBrowser = (address: string): void => {
+        if (isWebAddress(address)) {
+            require('electron').shell.openExternal(address);
+        } else {
+            log.warn('[Main] [openInBrowser] Refused to open a link that is not a web address');
+        }
+    };
+
     const handleRedirect = (e: any, localUrl: string) => {
         // Check that the requested url is not the current page
         if (localUrl !== mainWindow?.webContents.getURL()) {
             e.preventDefault();
-            require('electron').shell.openExternal(localUrl);
+            openInBrowser(localUrl);
         }
     };
+
+    // A link with a "target" would open a new window of this application, in which the web page could use Node.
+    mainWindow.webContents.setWindowOpenHandler(({ url: address }) => {
+        openInBrowser(address);
+
+        return { action: 'deny' };
+    });
 
     mainWindow.webContents.on('will-navigate', handleRedirect);
 

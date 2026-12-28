@@ -8,6 +8,7 @@ jest.mock('@electron/remote', () => ({
     shell: {
         showItemInFolder: jest.fn(),
         openPath: jest.fn(),
+        openExternal: jest.fn(),
     },
 }));
 
@@ -70,6 +71,23 @@ describe('Desktop', () => {
         }
 
         jest.clearAllMocks();
+    });
+
+    describe('openLinkAsync', () => {
+        it('should open web pages', async () => {
+            await createDesktop().openLinkAsync('https://www.last.fm/music/x');
+
+            expect(remote.shell.openExternal).toHaveBeenCalledWith('https://www.last.fm/music/x');
+        });
+
+        it.each(['javascript:alert(1)', 'file:///usr/bin/reboot', 'smb://server/share', '\\\\server\\share', ''])(
+            'should not open %p',
+            async (url) => {
+                await createDesktop().openLinkAsync(url);
+
+                expect(remote.shell.openExternal).not.toHaveBeenCalled();
+            },
+        );
     });
 
     describe('showFileInDirectory', () => {

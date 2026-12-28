@@ -2,8 +2,10 @@ import { Injectable, OnDestroy } from '@angular/core';
 import * as remote from '@electron/remote';
 import { execSync } from 'child_process';
 import { ipcRenderer, OpenDialogReturnValue } from 'electron';
+import log from 'electron-log';
 import * as os from 'os';
 import { Observable, Subject } from 'rxjs';
+import { isWebAddress } from '../../../../main/web-address';
 import { DesktopBase } from './desktop.base';
 import { FileAccessBase } from './file-access.base';
 import SaveDialogReturnValue = Electron.SaveDialogReturnValue;
@@ -104,6 +106,12 @@ export class Desktop implements DesktopBase, OnDestroy {
     }
 
     public async openLinkAsync(url: string): Promise<void> {
+        // The address can come from an online answer
+        if (!isWebAddress(url)) {
+            log.warn('[Desktop] [openLinkAsync] Refused to open a link that is not a web address');
+            return;
+        }
+
         await remote.shell.openExternal(url);
     }
 

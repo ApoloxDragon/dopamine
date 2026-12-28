@@ -11,6 +11,7 @@ jest.mock('electron', () => {
         constructor() {
             super();
             this.webContents = new EventEmitter();
+            this.webContents.setWindowOpenHandler = jest.fn();
             this.show = jest.fn();
             this.focus = jest.fn();
             this.restore = jest.fn();
@@ -39,6 +40,7 @@ jest.mock('electron', () => {
         Menu: { setApplicationMenu: jest.fn(), buildFromTemplate: jest.fn((template) => template) },
         nativeTheme: new EventEmitter(),
         protocol: { registerFileProtocol: jest.fn(), registerSchemesAsPrivileged: jest.fn(), handle: jest.fn() },
+        shell: { openExternal: jest.fn() },
         screen: { getPrimaryDisplay: () => display, getDisplayMatching: () => display },
     };
 });
@@ -47,6 +49,7 @@ jest.mock('electron-log', () => ({
     create: jest.fn(),
     transports: { file: {} },
     info: jest.fn(),
+    warn: jest.fn(),
     error: jest.fn(),
 }));
 jest.mock('@electron/remote/main', () => ({ initialize: jest.fn(), enable: jest.fn() }));
@@ -126,5 +129,35 @@ describe('tray interaction', () => {
         tray.emit('click');
         tray.emit('double-click');
         expect(window.show).not.toHaveBeenCalled();
+    });
+});
+
+describe('links', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => {
+        jest.clearAllTimers();
+        jest.useRealTimers();
+        Object.defineProperty(process, 'platform', originalPlatform);
+    });
+
+    // Never in the window itself, and only web pages outside it
+    it.each([
+        ['https://www.last.fm/music/x', 1],
+        ['http://a.example', 1],
+        ['file:///C:/Windows/System32/calc.exe', 0],
+        ['smb://server/share', 0],
+        ['javascript:alert(1)', 0],
+        ['ms-msdt:/id', 0],
+    ])('opens %s in the browser %i times', async (address, times) => {
+        const { window } = await startApp('linux');
+        window.webContents.getURL = () => 'file:///app/index.html';
+        const event = { preventDefault: jest.fn() };
+
+        window.webContents.emit('will-navigate', event, address);
+        const answer = window.webContents.setWindowOpenHandler.mock.calls[0][0]({ url: address });
+
+        expect(event.preventDefault).toHaveBeenCalledTimes(1);
+        expect(answer).toEqual({ action: 'deny' });
+        expect(require('electron').shell.openExternal.mock.calls).toEqual(times === 1 ? [[address], [address]] : []);
     });
 });
