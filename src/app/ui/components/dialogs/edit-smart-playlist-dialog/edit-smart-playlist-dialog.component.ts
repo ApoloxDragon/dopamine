@@ -7,6 +7,7 @@ import { PlaylistServiceBase } from '../../../../services/playlist/playlist.serv
 import { FileAccessBase } from '../../../../common/io/file-access.base';
 import { TextSanitizer } from '../../../../common/text-sanitizer';
 import { Logger } from '../../../../common/logger';
+import { PlaylistImagePath } from '../../../../services/playlist/playlist-image-path';
 import { SmartPlaylistParser } from '../../../../services/playlist/smart-playlist-parser';
 import { DesktopBase } from '../../../../common/io/desktop.base';
 import { Constants } from '../../../../common/application/constants';
@@ -354,34 +355,48 @@ export class EditSmartPlaylistDialogComponent implements OnInit {
         return a != undefined && b != undefined ? a.name === b.name : a === b;
     }
 
-    private updatePlaylistAsync(): void {
+    private async updatePlaylistAsync(): Promise<void> {
         try {
             const xml = this.generateXml();
             const sanitizedName: string = String(this.textSanitizer.sanitize(this.playlistName));
-            const folderPath: string = this.playlistService.activePlaylistFolder.path;
+
+            if (StringUtils.isNullOrWhiteSpace(sanitizedName)) {
+                throw new Error(`Playlist name '${this.playlistName}' cannot be used as a file name`);
+            }
+
+            const existingPath = this.data.playlist.path;
+            const isExistingSmartPlaylist: boolean = !this.data.playlist.isDefault && existingPath.endsWith('.dspl');
+            // The active folder is only the first of the selected folders, so it can be another one than that of the playlist.
+            const folderPath: string = isExistingSmartPlaylist
+                ? this.fileAccess.getDirectoryPath(existingPath)
+                : this.playlistService.activePlaylistFolder.path;
             const fileName: string = sanitizedName + '.dspl';
             const filePath: string = this.fileAccess.combinePath([folderPath, fileName]);
 
-            // If editing an existing playlist with a different name, delete the old file
-            const existingPath = this.data.playlist.path;
-            if (!this.data.playlist.isDefault && existingPath.endsWith('.dspl') && existingPath !== filePath) {
-                void this.fileAccess.deleteFileIfExistsAsync(existingPath);
+            this.fileAccess.createFullDirectoryPathIfDoesNotExist(folderPath);
+
+            // Rename instead of deleting the old file: nothing is lost if saving fails, or if only the case of the name changes
+            // on a disk that ignores case (then both names are the same file).
+            if (isExistingSmartPlaylist && existingPath !== filePath && this.fileAccess.pathExists(existingPath)) {
+                this.fileAccess.renameFileOrDirectory(existingPath, filePath);
             }
 
-            this.fileAccess.createFullDirectoryPathIfDoesNotExist(folderPath);
             this.fileAccess.writeToFile(filePath, xml);
 
-            // Handle playlist image
-            const existingImagePath = this.data.playlist.imagePath;
-            if (!StringUtils.isNullOrWhiteSpace(existingImagePath) && existingImagePath !== Constants.emptyImage) {
-                void this.fileAccess.deleteFileIfExistsAsync(existingImagePath);
-            }
-
+            // Handle playlist image. Copy before deleting: when the cover was not changed, the new image is the old one.
             if (this.playlistImagePath !== Constants.emptyImage && !StringUtils.isNullOrWhiteSpace(this.playlistImagePath)) {
                 const imageExtension: string = this.fileAccess.getFileExtension(this.playlistImagePath).toLowerCase();
                 const pathWithoutExtension: string = this.fileAccess.getPathWithoutExtension(filePath);
                 const newImagePath: string = `${pathWithoutExtension}-${this.guidFactory.create()}-${imageExtension}`;
                 this.fileAccess.copyFile(this.playlistImagePath, newImagePath);
+            }
+
+            const existingImagePath = this.data.playlist.imagePath;
+            if (
+                isExistingSmartPlaylist &&
+                PlaylistImagePath.isCreatedByDopamine(this.fileAccess.getPathWithoutExtension(existingPath), existingImagePath)
+            ) {
+                await this.fileAccess.deleteFileIfExistsAsync(existingImagePath);
             }
 
             this.playlistService.notifyPlaylistsChanged();

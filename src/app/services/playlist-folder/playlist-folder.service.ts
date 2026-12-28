@@ -7,6 +7,7 @@ import { PlaylistFolderModelFactory } from './playlist-folder-model-factory';
 import { PlaylistFolderServiceBase } from './playlist-folder.service.base';
 import { PlaylistServiceBase } from '../playlist/playlist.service.base';
 import { FileAccessBase } from '../../common/io/file-access.base';
+import { PlaylistFileManager } from '../playlist/playlist-file-manager';
 
 @Injectable()
 export class PlaylistFolderService implements PlaylistFolderServiceBase {
@@ -17,6 +18,7 @@ export class PlaylistFolderService implements PlaylistFolderServiceBase {
         private playlistFolderModelFactory: PlaylistFolderModelFactory,
         private fileAccess: FileAccessBase,
         private textSanitizer: TextSanitizer,
+        private playlistFileManager: PlaylistFileManager,
     ) {}
 
     public playlistFoldersChanged$: Observable<void> = this.playlistFoldersChanged.asObservable();
@@ -36,10 +38,23 @@ export class PlaylistFolderService implements PlaylistFolderServiceBase {
         return playlistFolders.sort((a, b) => (a.name.toLowerCase() > b.name.toLowerCase() ? 1 : -1));
     }
 
-    public deletePlaylistFolder(playlistFolder: PlaylistFolderModel): void {
-        this.fileAccess.deleteDirectoryRecursively(playlistFolder.path);
+    public async deletePlaylistFolderAsync(playlistFolder: PlaylistFolderModel): Promise<boolean> {
+        // "Unsorted" is the folder that contains all playlist folders.
+        if (!playlistFolder.isModifiable) {
+            throw new Error(`Playlist folder '${playlistFolder.path}' cannot be deleted`);
+        }
 
-        this.playlistFoldersChanged.next();
+        try {
+            for (const playlist of await this.playlistFileManager.getPlaylistsInPathAsync(playlistFolder.path)) {
+                await this.playlistFileManager.deletePlaylistAsync(playlist);
+            }
+
+            // The folder can also contain other files, such as songs. These must never be deleted.
+            return await this.fileAccess.deleteDirectoryIfEmptyAsync(playlistFolder.path);
+        } finally {
+            // Also after a failure: some playlists can be gone already.
+            this.playlistFoldersChanged.next();
+        }
     }
 
     public renamePlaylistFolder(playlistFolder: PlaylistFolderModel, newName: string): void {

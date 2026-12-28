@@ -5,6 +5,7 @@ import { FileFormats } from '../../common/application/file-formats';
 import { GuidFactory } from '../../common/guid.factory';
 import { Logger } from '../../common/logger';
 import { PlaylistFolderModel } from '../playlist-folder/playlist-folder-model';
+import { PlaylistImagePath } from './playlist-image-path';
 import { PlaylistModel } from './playlist-model';
 import { PlaylistModelFactory } from './playlist-model-factory';
 import { FileAccessBase } from '../../common/io/file-access.base';
@@ -83,7 +84,7 @@ export class PlaylistFileManager {
                 let playlistImagePath: string = '';
 
                 if (previousPath != undefined && this.isProposedPlaylistImagePathValid(playlistPath, previousPath)) {
-                    playlistImagePath = previousPath;
+                    playlistImagePath = this.findCreatedImagePathBefore(sortedFilePathsInPath, index) ?? previousPath;
                 } else if (nextPath != undefined && this.isProposedPlaylistImagePathValid(playlistPath, nextPath)) {
                     playlistImagePath = nextPath;
                 }
@@ -100,6 +101,23 @@ export class PlaylistFileManager {
         }
 
         return playlists;
+    }
+
+    // A picture of the user can sit between the playlist and the cover that was chosen in Dopamine. The chosen cover wins.
+    private findCreatedImagePathBefore(sortedFilePaths: string[], playlistIndex: number): string | undefined {
+        const playlistPath: string = sortedFilePaths[playlistIndex];
+
+        for (let i = playlistIndex - 1; i >= 0 && this.isProposedPlaylistImagePathValid(playlistPath, sortedFilePaths[i]); i--) {
+            if (this.isImageCreatedByDopamine(playlistPath, sortedFilePaths[i])) {
+                return sortedFilePaths[i];
+            }
+        }
+
+        return undefined;
+    }
+
+    private isImageCreatedByDopamine(playlistPath: string, imagePath: string): boolean {
+        return PlaylistImagePath.isCreatedByDopamine(this.fileAccess.getPathWithoutExtension(playlistPath), imagePath);
     }
 
     private isProposedPlaylistImagePathValid(playlistPath: string, proposedPlaylistImagePath: string): boolean {
@@ -122,7 +140,13 @@ export class PlaylistFileManager {
 
     public async deletePlaylistAsync(playlist: PlaylistModel): Promise<void> {
         await this.fileAccess.deleteFileIfExistsAsync(playlist.path);
-        await this.fileAccess.deleteFileIfExistsAsync(playlist.imagePath);
+        await this.deletePlaylistImageAsync(playlist);
+    }
+
+    private async deletePlaylistImageAsync(playlist: PlaylistModel): Promise<void> {
+        if (this.isImageCreatedByDopamine(playlist.path, playlist.imagePath)) {
+            await this.fileAccess.deleteFileIfExistsAsync(playlist.imagePath);
+        }
     }
 
     public async updatePlaylistAsync(playlist: PlaylistModel, newName: string, newImagePath: string): Promise<void> {
@@ -132,11 +156,12 @@ export class PlaylistFileManager {
             playlistPath = this.updatePlaylistPath(playlist, newName);
         }
 
-        await this.fileAccess.deleteFileIfExistsAsync(playlist.imagePath);
-
+        // Copy before deleting: when the cover was not changed, the new image is the old one.
         if (newImagePath !== Constants.emptyImage) {
             this.createPlaylistImage(playlistPath, newImagePath);
         }
+
+        await this.deletePlaylistImageAsync(playlist);
     }
 
     private updatePlaylistPath(playlist: PlaylistModel, newName: string): string {

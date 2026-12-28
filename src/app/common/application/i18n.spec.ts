@@ -227,6 +227,7 @@ describe('validate i18n', () => {
         'confirm-delete-playlist-folder',
         'confirm-delete-playlist-folder-long',
         'delete-playlist-folder-error',
+        'playlist-folder-not-empty',
         'rename-playlist-folder',
         'rename-playlist-folder-placeholder',
         'rename-playlist-folder-error',
