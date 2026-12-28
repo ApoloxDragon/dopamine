@@ -75,6 +75,27 @@ describe('FileAccess', () => {
         });
     });
 
+    describe('appendTextToFileAsync', () => {
+        it.each([
+            [undefined, ''],
+            ['', ''],
+            ['a\n', 'a\n'],
+            ['a\r\n', 'a\r\n'],
+            ['a\r', 'a\r'],
+            ['a', `a${os.EOL}`],
+        ])('should add a line of its own after %j', async (before, expected) => {
+            const filePath: string = path.join(folder, 'p.m3u');
+
+            if (before != undefined) {
+                fs.writeFileSync(filePath, before);
+            }
+
+            await fileAccess.appendTextToFileAsync(filePath, 'new');
+
+            expect(fs.readFileSync(filePath, 'utf8')).toBe(`${expected}new${os.EOL}`);
+        });
+    });
+
     describe('replaceMultiLineTextInFileAsync', () => {
         it('should replace the contents and leave no other files', async () => {
             // The longest name most disks allow

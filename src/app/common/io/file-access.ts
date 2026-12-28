@@ -294,16 +294,41 @@ export class FileAccess implements FileAccessBase {
 }
 
     public async appendTextToFileAsync(filePath: string, text: string): Promise<void> {
-        await fs.outputFile(filePath, `${text}${os.EOL}`, { flag: 'a' });
+        // Files of other programs can end without a line break. The text must not be glued to their last line.
+        const lineBreak: string = (await this.hasOpenLastLineAsync(filePath)) ? os.EOL : '';
+        await fs.outputFile(filePath, `${lineBreak}${text}${os.EOL}`, { flag: 'a' });
     }
 
-    public async replaceMultiLineTextInFileAsync(filePath: string, textLines: string[]): Promise<void> {
-        const multiLineText: string = textLines.join(os.EOL);
+    private async hasOpenLastLineAsync(filePath: string): Promise<boolean> {
+        if (!(await fs.pathExists(filePath))) {
+            return false;
+        }
+
+        const file: number = await fs.open(filePath, 'r');
+
+        try {
+            const size: number = (await fs.fstat(file)).size;
+
+            if (size === 0) {
+                return false;
+            }
+
+            const lastByte: Buffer = Buffer.alloc(1);
+            await fs.read(file, lastByte, 0, 1, size - 1);
+
+            return !['\n', '\r'].includes(lastByte.toString());
+        } finally {
+            await fs.close(file);
+        }
+    }
+
+    public async replaceMultiLineTextInFileAsync(filePath: string, textLines: (string | Buffer)[]): Promise<void> {
+        const content: Buffer = Buffer.concat(textLines.flatMap((x) => [Buffer.from(x as string), Buffer.from(os.EOL)]));
         // Written to another file first, so that a full disk or a crash cannot leave half a file behind.
         const temporaryPath: string = path.join(path.dirname(filePath), `dopamine-${randomBytes(8).toString('hex')}.tmp`);
 
         try {
-            await fs.writeFile(temporaryPath, `${multiLineText}${os.EOL}`, { flag: 'wx' });
+            await fs.writeFile(temporaryPath, content, { flag: 'wx' });
             await fs.rename(temporaryPath, filePath);
         } catch (e: unknown) {
             await this.deleteFileIfExistsAsync(temporaryPath);

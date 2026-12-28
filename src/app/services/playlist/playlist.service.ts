@@ -220,7 +220,7 @@ export class PlaylistService implements PlaylistServiceBase {
 
             await this.fileAccess.replaceMultiLineTextInFileAsync(
                 playlistPath,
-                playlistEntries.filter((x) => !trackPathsToRemove.has(x.decodedPath.toLowerCase())).map((x) => x.referencePath),
+                playlistEntries.filter((x) => !trackPathsToRemove.has(x.decodedPath.toLowerCase())).map((x) => x.line),
             );
         } catch (e: unknown) {
             this.logger.error(
@@ -441,12 +441,16 @@ export class PlaylistService implements PlaylistServiceBase {
             const orderedPaths: string[] = tracks.map((x) => x.path);
             const availablePaths: Set<string> = new Set(orderedPaths.map((x) => x.toLowerCase()));
 
-            // Tracks which are unavailable (e.g. on an unplugged drive) keep their position in the playlist, and their line as it was
-            const paths: string[] = playlistEntries.map((x) =>
-                availablePaths.has(x.decodedPath.toLowerCase()) ? (orderedPaths.shift() ?? x.referencePath) : x.referencePath,
+            // Every line stays as it was (e.g. a relative path), only its position changes
+            const linesByPath: Map<string, string | Buffer> = new Map(playlistEntries.map((x) => [x.decodedPath.toLowerCase(), x.line]));
+            const orderedLines: (string | Buffer)[] = orderedPaths.map((x) => linesByPath.get(x.toLowerCase()) ?? x);
+
+            // Tracks which are unavailable (e.g. on an unplugged drive) keep their position in the playlist
+            const lines: (string | Buffer)[] = playlistEntries.map((x) =>
+                availablePaths.has(x.decodedPath.toLowerCase()) ? (orderedLines.shift() ?? x.line) : x.line,
             );
 
-            await this.fileAccess.replaceMultiLineTextInFileAsync(playlistPath, [...paths, ...orderedPaths]);
+            await this.fileAccess.replaceMultiLineTextInFileAsync(playlistPath, [...lines, ...orderedLines]);
         } catch (e: unknown) {
             this.logger.error(e, `Could not update tracks in playlist '${playlistPath}'`, 'PlaylistService', 'updatePlaylistFileAsync');
             throw new Error(e instanceof Error ? e.message : 'Unknown error');

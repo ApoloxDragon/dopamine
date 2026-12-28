@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { TextDecoder } from 'util';
 import { DateTime } from '../../common/date-time';
 import { FileAccess } from '../../common/io/file-access';
 import { FileValidator } from '../../common/validation/file-validator';
@@ -25,6 +26,11 @@ import { PlaylistService } from './playlist.service';
 // import { PlaylistService } from './playlist.service';
 
 describe('PlaylistService', () => {
+    const originalTextDecoder = global.TextDecoder;
+    // jsdom has no TextDecoder
+    beforeAll(() => Object.assign(global, { TextDecoder }));
+    afterAll(() => Object.assign(global, { TextDecoder: originalTextDecoder }));
+
     const playlistPath: string = '/playlists/p.m3u';
     let playlistLines: string[];
     let service: PlaylistService;
@@ -138,7 +144,7 @@ describe('PlaylistService', () => {
             const createModel = (x: Track): TrackModel => new TrackModel(x, {} as any, {} as any, '');
             fileService = new PlaylistService(
                 {} as any,
-                {} as any,
+                { multipleTracksAddedToPlaylistAsync: async () => {} } as any,
                 { createDefault: () => undefined } as any,
                 { playlistsParentFolderPath: root, ensurePlaylistsParentFolderExists: () => {} } as any,
                 new PlaylistDecoder(fileAccess),
@@ -197,6 +203,44 @@ describe('PlaylistService', () => {
             await reorderAsync(cue, '/music/Album.flac|1', '/music/Album.flac|2');
 
             expect(read()).toEqual([cue, offline, '/music/Album.flac|1', '/music/Album.flac|2']);
+        });
+
+        describe('lines of another program', () => {
+            // "Мир" in windows-1251, which is read as "Ìèð": the song is not found, but its line is still right for other programs.
+            const cyrillic: Buffer = Buffer.concat([Buffer.from('/usb/'), Buffer.from([0xcc, 0xe8, 0xf0]), Buffer.from('.flac')]);
+            const latin: Buffer = Buffer.from('Caf\u00e9.flac', 'latin1');
+            const eol: Buffer = Buffer.from(os.EOL);
+
+            beforeEach(() => ['Caf\u00e9.flac', '1.flac'].forEach((x) => fs.writeFileSync(path.join(root, x), '')));
+
+            async function getTracksAsync(): Promise<TrackModel[]> {
+                return (await fileService.getTracksAsync([new PlaylistModel('p', '', file, '', false)])).tracks;
+            }
+
+            it('should be shown, and saved byte for byte when a song is moved or removed', async () => {
+                const separator: Buffer = Buffer.from('\r\n');
+                fs.writeFileSync(file, Buffer.concat([latin, separator, cyrillic, separator, Buffer.from('./1.flac')]));
+
+                const shown: TrackModel[] = await getTracksAsync();
+                expect(shown.map((x) => x.path)).toEqual([path.join(root, 'Caf\u00e9.flac'), path.join(root, '1.flac')]);
+
+                await reorderAsync(shown[1].path, shown[0].path);
+                expect(fs.readFileSync(file)).toEqual(Buffer.concat([Buffer.from('./1.flac'), eol, cyrillic, eol, latin, eol]));
+
+                await fileService.removeTracksFromPlaylistsAsync([shown[1]]);
+                expect(fs.readFileSync(file)).toEqual(Buffer.concat([cyrillic, eol, latin, eol]));
+                expect(errors).toEqual([]);
+            });
+
+            it('should not be glued to a song that is added', async () => {
+                fs.writeFileSync(file, latin);
+
+                await fileService.addTracksToPlaylistAsync(file, 'p', tracks('/music/2.flac', '/music/3.flac'));
+
+                expect(fs.readFileSync(file)).toEqual(
+                    Buffer.concat([latin, eol, Buffer.from(`/music/2.flac${os.EOL}/music/3.flac${os.EOL}`)]),
+                );
+            });
         });
 
         describe('CUE songs', () => {
