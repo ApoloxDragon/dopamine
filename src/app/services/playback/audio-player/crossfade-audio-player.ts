@@ -39,6 +39,8 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
     private _preloadRequestId = 0;
 
     private _preloadedTrack?: TrackModel;
+    // The file of the current track, also when it is played from a converted or repaired copy in memory.
+    private _currentPath?: string;
     // What preloadNext() asked for while the preloaded track was already audible. Needed when that crossfade is cancelled.
     private _deferredPreload?: { track: TrackModel | undefined };
 
@@ -136,6 +138,7 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
 
         const playRequestId: number = ++this._playRequestId;
         let path = PathUtils.createPlayableAudioFilePath(track.path);
+        this._currentPath = path;
         MidiSynthesisProgress.waitFor(path);
         this._isPaused = false;
         // It belonged to the previous track. Without a next one (last song, repeat one) nothing would replace it.
@@ -353,7 +356,7 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
         // Only mark the track as preloaded once it's decoded, so we don't crossfade into the previous source.
         this._preloadedTrack = undefined;
 
-        void DecodedAudioSource.resolveAsync(path).then((playablePath) => {
+        void DecodedAudioSource.resolveAsync(path, this._currentPath).then((playablePath) => {
             if (preloadRequestId === this._preloadRequestId) {
                 load(playablePath);
             }
@@ -491,6 +494,7 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
         const playRequestId: number = this._playRequestId;
 
         if (finishedTrack) {
+            this._currentPath = PathUtils.createPlayableAudioFilePath(finishedTrack.path);
             this._playingPreloadedTrack.next(finishedTrack);
         }
 

@@ -74,6 +74,25 @@ describe('DecodedAudioSource', () => {
         expect(await DecodedAudioSource.resolveAsync('file:///a/valid.mp3')).toEqual('file:///a/valid.mp3');
     });
 
+    it('should never revoke the source of the song that plays, however often the next one changes', async () => {
+        const revoked: string[] = [];
+        let count: number = 0;
+        URL.createObjectURL = jest.fn(() => `blob:${++count}`);
+        URL.revokeObjectURL = jest.fn((url: string) => void revoked.push(url));
+        respondWith(Buffer.from(cafFixtures[0].file, 'base64'));
+        const playing: string = await DecodedAudioSource.resolveAsync('file:///playing.caf');
+
+        for (let i = 0; i < 6; i++) {
+            await DecodedAudioSource.resolveAsync(`file:///next${i}.caf`, 'file:///playing.caf');
+        }
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(revoked).not.toContain(playing);
+        // The others still are: they are large.
+        expect(revoked).toEqual(expect.arrayContaining(['blob:2', 'blob:3']));
+        expect(await DecodedAudioSource.resolveAsync('file:///playing.caf')).toEqual(playing);
+    });
+
     it('should return the original file and log the reason if it cannot be decoded', async () => {
         respondWith(Buffer.alloc(100));
 

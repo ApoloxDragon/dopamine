@@ -34,6 +34,8 @@ export class GaplessAudioPlayer implements IAudioPlayer {
     private _nextStartTime: number = 0;
     private _gainNode: GainNode;
     private _preloadedTrack: TrackModel | undefined;
+    // The file of the current track, also when it is played from a converted or repaired copy in memory.
+    private _currentPath: string | undefined;
     private _unplayablePath: string | undefined;
     private _isPlaying: boolean = false;
     private _isPaused: boolean = false;
@@ -134,6 +136,7 @@ export class GaplessAudioPlayer implements IAudioPlayer {
         this.preloadNext(undefined);
         this._isPaused = false;
         const playableAudioFilePath: string = PathUtils.createPlayableAudioFilePath(track.path);
+        this._currentPath = playableAudioFilePath;
 
         this._tempAudio = new Audio();
         this._tempAudio.volume = 0;
@@ -189,9 +192,9 @@ export class GaplessAudioPlayer implements IAudioPlayer {
             return;
         }
 
-        await this.playWebAudioAsync(this._audioPausedAt);
-        await this._audio.play();
+        // Before playing, and not after it: pause() can be called while the HTML5 audio, which is started too, is still starting.
         this._isPaused = false;
+        await this.playWebAudioAsync(this._audioPausedAt);
     }
     public setVolume(linearVolume: number, replayGainMultiplier: number = 1): void {
         // log(0) is undefined. So we provide a minimum of 0.01.
@@ -309,6 +312,7 @@ export class GaplessAudioPlayer implements IAudioPlayer {
 
             if (this._nextBuffer && preloadedTrack) {
                 this._preloadedTrack = undefined;
+                this._currentPath = PathUtils.createPlayableAudioFilePath(preloadedTrack.path);
                 void this.transitionToNextBufferAsync();
                 this._playingPreloadedTrack.next(preloadedTrack);
             } else {
@@ -384,7 +388,7 @@ export class GaplessAudioPlayer implements IAudioPlayer {
         }
 
         const source: Promise<string> = DecodedAudioSource.mayNeedDecoding(audioFilePath)
-            ? DecodedAudioSource.resolveAsync(audioFilePath).then((playablePath) => {
+            ? DecodedAudioSource.resolveAsync(audioFilePath, preload ? this._currentPath : undefined).then((playablePath) => {
                   // The HTML5 Audio element, used for media session integration, can't play ALAC either.
                   if (!preload && loadRequestId === this._loadRequestId) {
                       this._tempAudio.src = playablePath;

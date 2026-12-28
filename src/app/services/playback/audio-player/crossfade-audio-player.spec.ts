@@ -106,6 +106,18 @@ describe('CrossfadeAudioPlayer', () => {
         expect(finished).toBe(1);
     });
 
+    it('should keep the source of the current song, however often the next one changes', async () => {
+        const resolve = jest.mocked(DecodedAudioSource.resolveAsync);
+        resolve.mockClear();
+        await crossfadeTo(track('/music/b.flac'), FakeAudio.all[0]);
+        player.preloadNext(track('/music/c.flac'));
+
+        expect(resolve.mock.calls).toEqual([
+            ['file:////music/b.flac', 'file:////music/a.flac'],
+            ['file:////music/c.flac', 'file:////music/b.flac'],
+        ]);
+    });
+
     it('should notice the end of a song that came in with a crossfade (repeat one, or the last song of the list)', async () => {
         const [first, second] = FakeAudio.all;
         const next = track('/music/b.flac');

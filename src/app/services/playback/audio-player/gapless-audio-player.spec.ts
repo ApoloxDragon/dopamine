@@ -4,6 +4,7 @@ import { MathExtensions } from '../../../common/math-extensions';
 import { SettingsMock } from '../../../testing/settings-mock';
 import { EqualizerServiceBase } from '../../equalizer/equalizer.service.base';
 import { TrackModel } from '../../track/track-model';
+import { DecodedAudioSource } from '../decoded-audio-source';
 import { GaplessAudioPlayer } from './gapless-audio-player';
 
 jest.mock('./audio-equalizer', () => ({ AudioEqualizer: jest.fn(() => ({ input: {}, output: { connect: jest.fn() } })) }));
@@ -102,6 +103,41 @@ describe('GaplessAudioPlayer', () => {
 
         expect(sourceNodes.length).toEqual(4);
         expect(startTime(3)).toBeCloseTo(startTime(2) + 40, 9);
+    });
+
+    it('should resume although the HTML5 audio, which is only there for the media controls, cannot play', async () => {
+        player.pause();
+        const Audio: jest.Mock = globalThis.Audio as unknown as jest.Mock;
+        Audio.mock.results.forEach((x) => x.value.play.mockRejectedValue(new Error('no supported source')));
+
+        await expect(player.resumeAsync()).resolves.toBeUndefined();
+
+        expect(player.isPaused).toBe(false);
+        expect(sourceNodes.length).toEqual(2);
+    });
+
+    it('should stay paused, and not schedule the next track, when paused while it was resuming', async () => {
+        player.pause();
+        const resuming: Promise<void> = player.resumeAsync();
+        player.pause();
+        await resuming;
+        await preloadAsync(2);
+
+        expect(player.isPaused).toBe(true);
+        expect(sourceNodes.length).toEqual(2);
+    });
+
+    it('should keep the source of the current track, however often the next one changes', async () => {
+        const resolve = jest.spyOn(DecodedAudioSource, 'resolveAsync').mockImplementation((url) => Promise.resolve(url));
+        await preloadAsync(2);
+        sourceNodes[0].onended();
+        await preloadAsync(3);
+
+        expect(resolve.mock.calls).toEqual([
+            ['file:////2.flac', 'file:////1.flac'],
+            ['file:////3.flac', 'file:////2.flac'],
+        ]);
+        resolve.mockRestore();
     });
 
     it('should schedule the preloaded track again when seeking', async () => {

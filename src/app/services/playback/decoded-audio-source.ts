@@ -22,7 +22,16 @@ export class DecodedAudioSource {
     }
 
     // Returns a playable URL. This is the given URL if the file doesn't need decoding or cannot be decoded.
-    public static resolveAsync(url: string): Promise<string> {
+    // When a next track is prepared, playingUrl is the file of the track that plays meanwhile. However often the next track changes,
+    // its source must stay: an <audio> element whose source is revoked falls silent and never reports that the track ended.
+    public static resolveAsync(url: string, playingUrl?: string): Promise<string> {
+        const playingSource: Promise<string> | undefined = playingUrl == undefined ? undefined : this.sources.get(playingUrl);
+
+        if (playingUrl != undefined && playingSource != undefined) {
+            this.sources.delete(playingUrl);
+            this.sources.set(playingUrl, playingSource);
+        }
+
         const source: Promise<string> = this.sources.get(url) ?? this.createAsync(url);
 
         // Re-insert to keep the most recently used entry last
