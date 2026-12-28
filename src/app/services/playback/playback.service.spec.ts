@@ -1848,6 +1848,110 @@ describe('PlaybackService', () => {
             expect([service.currentTrack?.path, service.canResume, service.canPause]).toEqual(['Path 2', true, false]);
         });
 
+        describe('while a song is still loading', () => {
+            it.each(['starting', 'offline'])('should go on from that song when "next" is pressed again (%s)', async (what) => {
+                audioPlayerMock.setup((x) => x.progressSeconds).returns(() => 10);
+                audioPlayerMock.setup((x) => x.totalSeconds).returns(() => 100);
+                await service.enqueueAndPlayTracksAsync(trackModels);
+
+                if (what === 'offline') {
+                    // The drive does not answer yet whether the song is there.
+                    offline = ['Path 2'];
+                } else {
+                    finishStarting = () => undefined;
+                }
+
+                void service.playNextAsync();
+                void service.playNextAsync();
+
+                expect(played).toEqual(['Path 1', 'Path 2', 'Path 3']);
+                // Only the song that was playing is skipped, once
+                trackServiceMock.verify((x) => x.saveSkipCount(It.isAny()), Times.once());
+
+                finishStarting?.();
+                await flushAsync();
+                expect([service.currentTrack?.path, started]).toEqual(['Path 3', ['Path 1', 'Path 3']]);
+            });
+
+            it('should go on from that song when "previous" is pressed again', async () => {
+                await service.enqueueAndPlayTracksStartingFromGivenTrackAsync(trackModels, trackModel4);
+                audioPlayerMock.setup((x) => x.progressSeconds).returns(() => 60);
+                finishStarting = () => undefined;
+                void service.playQueuedTrackAsync(queueMock.object.tracks[2]);
+
+                void service.playPreviousAsync();
+                void service.playPreviousAsync();
+
+                expect(played).toEqual(['Path 4', 'Path 3', 'Path 2', 'Path 1']);
+            });
+
+            it('should not play the first song of the queue when play is pressed while the very first song is loading', async () => {
+                finishStarting = () => undefined;
+                const playing: Promise<void> = service.enqueueAndPlayTracksStartingFromGivenTrackAsync(trackModels, trackModel3);
+
+                await service.togglePlaybackAsync();
+                finishStarting();
+                await playing;
+
+                expect(played).toEqual(['Path 3']);
+                expect([service.currentTrack?.path, service.canPause]).toEqual(['Path 3', true]);
+            });
+
+            it('should not start the very first song after a stop', async () => {
+                finishStarting = () => undefined;
+                const playing: Promise<void> = service.enqueueAndPlayTracksAsync(trackModels);
+
+                service.stopPlayback();
+                finishStarting();
+                await playing;
+
+                audioPlayerMock.verify((x) => x.stop(), Times.atLeast(2));
+                expect([service.isPlaying, service.currentTrack, started]).toEqual([false, undefined, []]);
+            });
+        });
+
+        it('should wait at the start of a repeated song when its crossfade ends while a pause fades out', async () => {
+            settingsStub.fadeOnPause = true;
+            settingsStub.fadeOnPauseDurationMs = 5000;
+            await service.enqueueAndPlayTracksAsync(trackModels);
+            // "Repeat one" was chosen when the next song was already audible
+            service.toggleLoopMode();
+            service.toggleLoopMode();
+            service.pause();
+
+            playingPreloadedTrack.next(queueMock.object.tracks[1]);
+            await flushAsync();
+
+            audioPlayerMock.verify((x) => x.startPausedAsync(queueMock.object.tracks[0], 0), Times.once());
+            expect([played, service.canResume, service.canPause]).toEqual([['Path 1', 'Path 1'], true, false]);
+        });
+
+        it('should not start the next song when a stopped player reports once more that the song ended', async () => {
+            await service.enqueueAndPlayTracksAsync(trackModels);
+            service.stopAfterCurrentTrack = true;
+            playbackFinished.next();
+            await flushAsync();
+
+            playbackFinished.next();
+            await flushAsync();
+
+            expect([played, service.isPlaying]).toEqual([['Path 1'], false]);
+            trackServiceMock.verify((x) => x.savePlayCountAndDateLastPlayed(It.isAny()), Times.once());
+        });
+
+        it('should forget "stop after this song" when the queue ends by itself, and not stop the next queue after one song', async () => {
+            await service.enqueueAndPlayTracksAsync([trackModel1]);
+            service.stopAfterCurrentTrack = true;
+            await service.playNextAsync();
+            expect([service.isPlaying, service.stopAfterCurrentTrack]).toEqual([false, false]);
+
+            await service.enqueueAndPlayTracksAsync(trackModels);
+            playbackFinished.next();
+            await flushAsync();
+
+            expect(service.currentTrack?.path).toEqual('Path 2');
+        });
+
         describe('when a song ends while a pause fades out', () => {
             async function pauseAndEndAsync(): Promise<void> {
                 settingsStub.fadeOnPause = true;
@@ -1934,6 +2038,20 @@ describe('PlaybackService', () => {
                 audioPlayerMock.verify((x) => x.playAsync(It.isAny()), Times.never());
                 audioPlayerMock.verify((x) => x.setFadeLevel(0), Times.once());
                 expect([service.currentTrack, service.canResume, service.canPause]).toEqual([cueTrack, true, false]);
+            });
+
+            it('should play the restored song from its position when play is pressed while it is still loading', async () => {
+                finishStarting = () => undefined;
+                await Promise.race([restoreAsync(), flushAsync()]);
+                expect(service.isPlaying).toBe(false);
+
+                const resuming: Promise<void> = service.resumeAsync();
+                finishStarting();
+                await resuming;
+
+                audioPlayerMock.verify((x) => x.playAsync(cueTrack), Times.once());
+                audioPlayerMock.verify((x) => x.skipToSecondsAsync(42), Times.once());
+                expect([service.currentTrack, service.canPause]).toEqual([cueTrack, true]);
             });
 
             it('should not go through the queue when the drive of the song is not there', async () => {
@@ -2097,6 +2215,37 @@ describe('PlaybackService', () => {
             resolveFade();
             await flush();
             audioPlayerMock.verify((x) => x.pause(), Times.once());
+        });
+
+        it('should stay paused, and not leave the volume at 0, when the audio cannot be resumed', async () => {
+            const service = await playWithFade();
+            service.pause();
+            resolveFade();
+            await flush();
+            const levels: number[] = [];
+            audioPlayerMock.setup((x) => x.setFadeLevel(It.isAny())).callback((x) => levels.push(x));
+            audioPlayerMock.setup((x) => x.resumeAsync()).returns(() => Promise.reject(new Error('The device is gone')));
+
+            await service.resumeAsync();
+
+            expect(levels).toEqual([0, 1]);
+            expect([service.canResume, service.canPause]).toEqual([true, false]);
+        });
+
+        it('should not show the song as playing when it was stopped while the audio was resuming', async () => {
+            const service = await playWithFade();
+            service.pause();
+            resolveFade();
+            await flush();
+            let resumed: () => void = () => undefined;
+            audioPlayerMock.setup((x) => x.resumeAsync()).returns(() => new Promise<void>((resolve) => (resumed = resolve)));
+
+            const resuming: Promise<void> = service.resumeAsync();
+            service.stopPlayback();
+            resumed();
+            await resuming;
+
+            expect([service.isPlaying, service.canResume, service.canPause]).toEqual([false, true, false]);
         });
 
         it('should pause at once when fading is off', async () => {

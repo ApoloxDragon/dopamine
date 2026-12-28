@@ -513,6 +513,21 @@ export class PlaybackService {
     }
 
     public async resumeAsync(): Promise<void> {
+        const playRequest: PlayRequest | undefined = this._playRequest;
+
+        if (playRequest?.state === 'starting') {
+            if (playRequest.startPaused != undefined) {
+                // The track would pause itself after starting, so it is started again, playing.
+                await this.playInsteadOfPausedAsync(playRequest, playRequest.startPaused.skipSeconds);
+                return;
+            }
+
+            if (!this.isPlaying) {
+                // It will play as soon as it is loaded. Starting the first track of the queue would replace it.
+                return;
+            }
+        }
+
         if (!this.isPlaying) {
             const trackToResume: TrackModel | undefined = this.currentTrack ?? this.queue.getFirstTrack();
 
@@ -524,16 +539,8 @@ export class PlaybackService {
             return;
         }
 
-        const playRequest: PlayRequest | undefined = this._playRequest;
-
-        if (playRequest?.state === 'starting' && playRequest.startPaused != undefined) {
-            // The track would pause itself after starting, so it is started again, playing.
-            await this.stopAndPlayAsync(playRequest.track, playRequest.isPlayingPreviousTrack, playRequest.skipIfUnplayable);
-            return;
-        }
-
         const fadeInMs: number = this.fadeInDurationMs();
-        this._fadeToken++;
+        const token: number = ++this._fadeToken;
 
         if (this._isFadingOut) {
             // Still fading out (not paused yet): turn the fade around from the current level.
@@ -544,13 +551,30 @@ export class PlaybackService {
             } else {
                 this.audioPlayer.setFadeLevel(1);
             }
-        } else if (fadeInMs > 0) {
-            this.audioPlayer.setFadeLevel(0);
-            await this.audioPlayer.resumeAsync();
-            this.fadeIn(fadeInMs);
         } else {
-            this.audioPlayer.setFadeLevel(1);
-            await this.audioPlayer.resumeAsync();
+            this.audioPlayer.setFadeLevel(fadeInMs > 0 ? 0 : 1);
+
+            try {
+                await this.audioPlayer.resumeAsync();
+            } catch (e: unknown) {
+                this.logger.error(e, `Could not resume '${this.currentTrack?.path ?? ''}'`, 'PlaybackService', 'resume');
+
+                if (token === this._fadeToken) {
+                    // Still paused. Never left silent for what plays next.
+                    this.audioPlayer.setFadeLevel(1);
+                }
+
+                return;
+            }
+
+            if (token !== this._fadeToken) {
+                // Another track was started, or playback was stopped, while the audio was resuming.
+                return;
+            }
+
+            if (fadeInMs > 0) {
+                this.fadeIn(fadeInMs);
+            }
         }
 
         this._canPause = true;
@@ -563,14 +587,31 @@ export class PlaybackService {
         }
     }
 
+    private async playInsteadOfPausedAsync(playRequest: PlayRequest, skipSeconds: number): Promise<void> {
+        await this.stopAndPlayAsync(playRequest.track, playRequest.isPlayingPreviousTrack, playRequest.skipIfUnplayable);
+
+        if (skipSeconds > 0 && this._playRequest?.track === playRequest.track && this._playRequest.state === 'started') {
+            await this.skipToSecondsAsync(skipSeconds);
+        }
+    }
+
+    /**
+     * The track that was asked for but does not play yet (it is loading, or its drive does not answer). Meanwhile currentTrack is
+     * still the one before it, so "next" would otherwise choose the same track again and again.
+     */
+    private get trackBeingStarted(): TrackModel | undefined {
+        return this._playRequest == undefined || this._playRequest.state === 'started' ? undefined : this._playRequest.track;
+    }
+
     public async playPreviousAsync(): Promise<void> {
         let trackToPlay: TrackModel | undefined;
+        const trackBeingStarted: TrackModel | undefined = this.trackBeingStarted;
 
-        if (this.currentTrack != undefined && this.audioPlayer.progressSeconds > 3) {
+        if (trackBeingStarted == undefined && this.currentTrack != undefined && this.audioPlayer.progressSeconds > 3) {
             trackToPlay = this.currentTrack;
         } else {
             const allowWrapAround: boolean = this.loopMode === LoopMode.All;
-            trackToPlay = this.queue.getPreviousTrack(this.currentTrack, allowWrapAround);
+            trackToPlay = this.queue.getPreviousTrack(trackBeingStarted ?? this.currentTrack, allowWrapAround);
         }
 
         if (trackToPlay != undefined) {
@@ -583,10 +624,14 @@ export class PlaybackService {
     }
 
     public async playNextAsync(): Promise<void> {
-        this.increaseCountersForCurrentTrackBasedOnProgress();
+        const trackBeingStarted: TrackModel | undefined = this.trackBeingStarted;
+
+        if (trackBeingStarted == undefined) {
+            this.increaseCountersForCurrentTrackBasedOnProgress();
+        }
 
         const allowWrapAround: boolean = this.loopMode === LoopMode.All;
-        const trackToPlay: TrackModel | undefined = this.queue.getNextTrack(this.currentTrack, allowWrapAround);
+        const trackToPlay: TrackModel | undefined = this.queue.getNextTrack(trackBeingStarted ?? this.currentTrack, allowWrapAround);
 
         if (trackToPlay != undefined) {
             await this.stopAndPlayAsync(trackToPlay, false, true);
@@ -781,6 +826,7 @@ export class PlaybackService {
         // Cancels a fade out that is still pending (its pause or stop must not run after this).
         this.resetFade();
         this.cancelPlayRequest();
+        this._stopAfterCurrentTrack = false;
         this.audioPlayer.stop();
         this._isPlaying = false;
         this._canPause = false;
@@ -825,6 +871,11 @@ export class PlaybackService {
      */
     public stopPlayback(fadeOutMs?: number): void {
         if (this.currentTrack == undefined) {
+            if (this._playRequest != undefined) {
+                // The very first track is still loading. It must not start after this.
+                this.stop();
+            }
+
             return;
         }
 
@@ -853,6 +904,8 @@ export class PlaybackService {
             });
         } else {
             this.audioPlayer.stop();
+            // A pause that is still fading out, or a resume that waits for the audio, must not go on after this.
+            this.resetFade();
         }
 
         this._isPlaying = false;
@@ -869,6 +922,11 @@ export class PlaybackService {
     private async playbackFinishedHandlerAsync(): Promise<void> {
         if (this.currentTrack == undefined) {
             // Stopping an empty audio file makes it report again that it finished. Without this check, the queue would restart.
+            return;
+        }
+
+        if (!this._isPlaying && !this._isFadingOut) {
+            // The same after stopPlayback(), which keeps the current track: the next one must not start.
             return;
         }
 
@@ -1129,7 +1187,8 @@ export class PlaybackService {
         }
 
         if (this.loopMode === LoopMode.One && this.currentTrack != undefined) {
-            await this.playAsync(this.currentTrack, false);
+            // When a pause is still fading out, it waits at its start.
+            await this.playAsync(this.currentTrack, false, false, 0, this._isFadingOut ? { skipSeconds: 0 } : undefined);
             return;
         }
 
