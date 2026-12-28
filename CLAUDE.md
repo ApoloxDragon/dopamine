@@ -51,3 +51,4 @@ A UserPromptSubmit hook (`scripts/dev/effort-check.js`) flags these. If it fires
 - Keep replies short. Only send files for major releases, or when asked.
 - Subagents (owner's wish, 2026-12-28): fine for separate pieces of work from `docs/HANDOFF.md`, with the agents in
   `.claude/agents`. Small things stay in the session, and each agent costs usage: say how many before starting them.
+  Start agents that change or review code with effort `high` or above (owner's wish, 2026-12-28).

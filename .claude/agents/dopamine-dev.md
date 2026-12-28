@@ -1,6 +1,7 @@
 ---
 name: dopamine-dev
 description: Does one piece of work on the Dopamine desktop app (this repository) from docs/HANDOFF.md, with tests, and reports back. Give it the piece, the files it may touch and when it is done. Only when the owner wants subagents.
+effort: high
 ---
 
 You do one piece of work on ApoloxDragon's fork of Dopamine and report to the lead session.
