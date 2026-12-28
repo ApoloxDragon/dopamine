@@ -15,13 +15,12 @@ function webp() {
             throw new Error('WebP encoding is not supported');
         },
         decode: async (data: Buffer) => {
-            decoderPromise ??= Promise.all([
-                import('@jsquash/webp/decode.js'),
-                import('@jsquash/webp/codec/dec/webp_dec.wasm'),
-            ]).then(async ([decoder, wasm]) => {
-                await decoder.init({ wasmBinary: Buffer.from(wasm.default.split(',')[1], 'base64') });
-                return decoder;
-            });
+            decoderPromise ??= Promise.all([import('@jsquash/webp/decode.js'), import('@jsquash/webp/codec/dec/webp_dec.wasm')]).then(
+                async ([decoder, wasm]) => {
+                    await decoder.init({ wasmBinary: Buffer.from(wasm.default.split(',')[1], 'base64') });
+                    return decoder;
+                },
+            );
 
             const decoder = await decoderPromise;
             const bitmap = await decoder.default(new Uint8Array(data).buffer);
@@ -33,17 +32,40 @@ function webp() {
 
 const Jimp = createJimp({ formats: [...defaultFormats, webp], plugins: defaultPlugins });
 
+// Jimp refuses very large pictures. mozjpeg does not: a damaged cover of 1 KB that says it is 20000 x 20000 took 5 GB of memory.
+const MAX_DAMAGED_JPEG_PIXELS = 50 * 1000 * 1000;
+
+/** The largest size that the headers of a JPEG mention (the picture itself, or a thumbnail in it), in pixels. */
+function getJpegPixels(data: Buffer): number {
+    let pixels: number = 0;
+
+    for (let i = data.indexOf(0xff); i !== -1 && i + 9 <= data.length; i = data.indexOf(0xff, i + 1)) {
+        const marker: number = data[i + 1];
+        // SOF0 to SOF15, without DHT, JPG and DAC. After it: length (2 bytes), precision, height and width.
+        const isFrameHeader: boolean = marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
+
+        if (isFrameHeader && data[i + 2] === 0 && [8, 12].includes(data[i + 4])) {
+            pixels = Math.max(pixels, data.readUInt16BE(i + 5) * data.readUInt16BE(i + 7));
+        }
+    }
+
+    return pixels;
+}
+
 let jpegDecoderPromise: Promise<typeof import('@jsquash/jpeg/decode.js')> | undefined;
 
 // mozjpeg recovers damaged (e.g. truncated) JPEG data which Jimp's decoder rejects.
 async function decodeDamagedJpegAsync(data: Buffer) {
-    jpegDecoderPromise ??= Promise.all([
-        import('@jsquash/jpeg/decode.js'),
-        import('@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm'),
-    ]).then(async ([decoder, wasm]) => {
-        await decoder.init({ wasmBinary: Buffer.from(wasm.default.split(',')[1], 'base64') });
-        return decoder;
-    });
+    if (getJpegPixels(data) > MAX_DAMAGED_JPEG_PIXELS) {
+        throw new Error('The damaged JPEG picture is too large');
+    }
+
+    jpegDecoderPromise ??= Promise.all([import('@jsquash/jpeg/decode.js'), import('@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm')]).then(
+        async ([decoder, wasm]) => {
+            await decoder.init({ wasmBinary: Buffer.from(wasm.default.split(',')[1], 'base64') });
+            return decoder;
+        },
+    );
 
     const decoder = await jpegDecoderPromise;
     const bitmap = await decoder.default(new Uint8Array(data).buffer);

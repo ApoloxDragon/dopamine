@@ -1,6 +1,7 @@
 import { nativeImage } from 'electron';
 import { Jimp } from 'jimp';
 import decode from '@jsquash/webp/decode.js';
+import decodeJpeg from '@jsquash/jpeg/decode.js';
 import { ImageProcessor } from './image-processor';
 import { FileAccessBase } from './io/file-access.base';
 import { It, Mock, Times } from 'typemoq';
@@ -8,6 +9,11 @@ import { It, Mock, Times } from 'typemoq';
 jest.mock('electron', () => ({ nativeImage: { createFromBuffer: jest.fn() } }));
 jest.mock('@jsquash/webp/decode.js', () => ({ __esModule: true, default: jest.fn(), init: jest.fn() }));
 jest.mock('@jsquash/webp/codec/dec/webp_dec.wasm', () => ({
+    __esModule: true,
+    default: 'data:application/wasm;base64,AGFzbQEAAAA=',
+}));
+jest.mock('@jsquash/jpeg/decode.js', () => ({ __esModule: true, default: jest.fn(), init: jest.fn() }));
+jest.mock('@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm', () => ({
     __esModule: true,
     default: 'data:application/wasm;base64,AGFzbQEAAAA=',
 }));
@@ -77,6 +83,36 @@ describe('ImageProcessor', () => {
         expect(await processor.toJpegBufferAsync(webpBuffer, 80)).toEqual(jpegBuffer);
         expect(toJPEG).toHaveBeenCalledWith(80);
         expect(decode).not.toHaveBeenCalled();
+    });
+
+    describe('damaged JPEG artwork', () => {
+        // The picture data is cut off, and the header says that the picture has the given size.
+        async function createDamagedJpegAsync(size: number): Promise<Buffer> {
+            const png: Buffer = await new Jimp({ width: 16, height: 16, color: 0xff0000ff }).getBuffer('image/png');
+            const jpeg: Buffer = await processor.toJpegBufferAsync(png, 80);
+            const frameHeader: number = jpeg.findIndex((x, i) => x === 0xff && [0xc0, 0xc2].includes(jpeg[i + 1]));
+            jpeg.writeUInt16BE(size, frameHeader + 5);
+            jpeg.writeUInt16BE(size, frameHeader + 7);
+
+            return jpeg;
+        }
+
+        beforeEach(() => {
+            (decodeJpeg as unknown as jest.Mock).mockResolvedValue({ width: 2, height: 2, data: new Uint8ClampedArray(16).fill(255) });
+        });
+
+        it('should still be shown', async () => {
+            const result: Buffer = await processor.toJpegBufferAsync(await createDamagedJpegAsync(3000), 80);
+
+            expect((await Jimp.read(result)).bitmap.width).toEqual(2);
+        });
+
+        it.each([20000, 65500])('should be refused when it says that it is %i pixels wide: it would fill up the memory', async (size) => {
+            const jpeg: Buffer = await createDamagedJpegAsync(size);
+
+            await expect(processor.toResizedJpegBufferAsync(jpeg, 300, 300, 80)).rejects.toThrow('too large');
+            expect(decodeJpeg).not.toHaveBeenCalled();
+        });
     });
 
     it('should reject artwork that cannot be decoded', async () => {
