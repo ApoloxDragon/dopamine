@@ -227,6 +227,7 @@ describe('validate i18n', () => {
         'confirm-delete-playlist-folder',
         'confirm-delete-playlist-folder-long',
         'delete-playlist-folder-error',
+        'playlist-folder-not-empty',
         'rename-playlist-folder',
         'rename-playlist-folder-placeholder',
         'rename-playlist-folder-error',
@@ -240,6 +241,7 @@ describe('validate i18n', () => {
         'edit-playlist',
         'create-playlist',
         'playlist-name',
+        'playlist-name-already-exists',
         'change-image',
         'remove-image',
         'choose-image',
@@ -339,6 +341,8 @@ describe('validate i18n', () => {
         'token',
         'last-fm',
         'enable-last-fm-scrobbling',
+        'scrobble-short-tracks-to-last-fm',
+        'scrobble-short-tracks-to-listenbrainz',
         'username',
         'password',
         'log-in',
@@ -654,4 +658,34 @@ describe('validate i18n', () => {
                 expect(emptyKeys).toEqual([]);
             });
         });
+
+    // Spanish is complete, and new texts from official Dopamine arrive in English: this says which ones to translate.
+    it('"es.json" should not contain English texts', () => {
+        const sameInSpanish = [
+            'color',
+            'discord',
+            'dock',
+            'error',
+            'listenbrainz',
+            'token',
+            'last-fm',
+            'normal-size',
+            'replaygain-tool-rsgain',
+            'equalizer-preset-manual',
+            'equalizer-preset-dance',
+            'equalizer-preset-hip-hop',
+            'equalizer-preset-jazz',
+            'equalizer-preset-rock',
+        ];
+        const read = (name: string): Record<string, string> =>
+            JSON.parse(fs.readFileSync(path.join(translationsDirectory, name), 'utf-8')) as Record<string, string>;
+        const english = read('en.json');
+        const spanish = read('es.json');
+
+        const notTranslated = Object.keys(spanish).filter(
+            (key) => spanish[key] === english[key] && /[a-z]{3}/.test(spanish[key]) && !sameInSpanish.includes(key),
+        );
+
+        expect(notTranslated).toEqual([]);
+    });
 });

@@ -1,7 +1,6 @@
 import { Injectable } from '@angular/core';
 import { TrackModel } from '../track/track-model';
 import { ILyricsGetter } from './i-lyrics-getter';
-import { ChartLyricsApi } from '../../common/api/lyrics/chart-lyrics.api';
 import { LyricsModel } from './lyrics-model';
 import { Lyrics } from '../../common/api/lyrics/lyrics';
 import { LyricsSourceType } from '../../common/api/lyrics/lyrics-source-type';
@@ -16,7 +15,6 @@ import { FileAccessBase } from '../../common/io/file-access.base';
 export class OnlineLyricsGetter implements ILyricsGetter {
     public constructor(
         private lrcLibApi: LrcLibApi,
-        private chartLyricsApi: ChartLyricsApi,
         private azLyricsApi: AZLyricsApi,
         private lrcLyricsGetter: LrcLyricsGetter,
         private fileAccess: FileAccessBase,
@@ -68,14 +66,6 @@ export class OnlineLyricsGetter implements ILyricsGetter {
             lyrics = await this.azLyricsApi.getLyricsAsync(track.rawFirstArtist, track.rawTitle);
         } catch (e) {
             this.logger.error(e, 'Could not get lyrics from AZLyrics', 'OnlineLyricsGetter', 'getLyricsAsync');
-        }
-
-        if (StringUtils.isNullOrWhiteSpace(lyrics.text)) {
-            try {
-                lyrics = await this.chartLyricsApi.getLyricsAsync(track.rawFirstArtist, track.rawTitle);
-            } catch (e) {
-                this.logger.error(e, 'Could not get lyrics from ChartLyrics', 'OnlineLyricsGetter', 'getLyricsAsync');
-            }
         }
 
         if (StringUtils.isNullOrWhiteSpace(lyrics.text)) {

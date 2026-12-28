@@ -25,7 +25,12 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
     private _equalizer!: AudioEqualizer;
 
     private _crossfadeTimer: NodeJS.Timeout | number | undefined;
+    private _fadeTimer: NodeJS.Timeout | number | undefined;
+    // The next track is starting (not audible yet).
+    private _isStartingNext = false;
+    // The next track is audible, and the current one is fading out.
     private _isCrossfading = false;
+    private _crossfadeId = 0;
     private _isPaused = false;
     private _playRequestId = 0;
 
@@ -92,11 +97,16 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
         this._currentGain.gain.value = 1;
         this._nextGain.gain.value = 0;
 
-        this._currentAudio.onended = () => {
-            if (!this._isCrossfading) {
-                this._playbackFinished.next();
-            }
-        };
+        // The two elements swap roles after every crossfade, so both need the handler.
+        for (const audio of [this._currentAudio, this._nextAudio]) {
+            audio.onended = () => {
+                if (audio === this._currentAudio && !this._isCrossfading) {
+                    // If the next track is still starting, it came too late for a crossfade: it is played the normal way.
+                    this.cancelCrossfade();
+                    this._playbackFinished.next();
+                }
+            };
+        }
     }
 
     public get analyser(): AnalyserNode {
@@ -122,6 +132,8 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
         const path = PathUtils.createPlayableAudioFilePath(track.path);
         this._currentAudio.src = path;
         this._isPaused = false;
+        // It belonged to the previous track. Without a next one (last song, repeat one) nothing would replace it.
+        this._preloadedTrack = undefined;
 
         try {
             await this._audioContext.resume();
@@ -164,10 +176,37 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
         this._isPaused = true;
         this._currentAudio.pause();
         this._nextAudio.pause();
+
+        // The crossfade must not finish while paused. resumeAsync() decides how it goes on.
+        clearTimeout(this._fadeTimer);
+
+        if (this._isStartingNext) {
+            this.cancelCrossfade();
+            this.startCrossfadeWatcher();
+        }
     }
 
     public async resumeAsync(): Promise<void> {
         await this._audioContext.resume();
+
+        if (this._isPaused && this._isCrossfading) {
+            if (this._currentAudio.ended) {
+                // Only the next track is left to play.
+                await this._nextAudio.play();
+                this._isPaused = false;
+
+                if (this._isCrossfading) {
+                    this.finishCrossfade();
+                }
+
+                return;
+            }
+
+            // Go on with the current track. The watcher starts the crossfade again.
+            this.cancelCrossfade();
+            this.startCrossfadeWatcher();
+        }
+
         await this._currentAudio.play();
         this._isPaused = false;
     }
@@ -183,7 +222,7 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
             clearInterval(this._crossfadeTimer);
         }
 
-        this._isCrossfading = false;
+        this.cancelCrossfade();
 
         this._currentAudio.pause();
         this._nextAudio.pause();
@@ -204,9 +243,31 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
         this._nextAudio.playbackRate = rate;
     }
 
-    // eslint-disable-next-line @typescript-eslint/require-await
     public async skipToSecondsAsync(seconds: number): Promise<void> {
+        const hasEnded: boolean = this._currentAudio.ended;
+
+        if (this._isCrossfading && hasEnded && seconds >= this._currentAudio.duration) {
+            // Nothing is left of the current track: the next one just goes on.
+            return;
+        }
+
+        const isInCrossfade: boolean = this._isStartingNext || this._isCrossfading;
+
+        if (isInCrossfade) {
+            // The user wants to hear the current track. The watcher starts the crossfade again when it is time.
+            this.cancelCrossfade();
+            this.startCrossfadeWatcher();
+        }
+
         this._currentAudio.currentTime = seconds;
+
+        if (isInCrossfade && hasEnded && !this._isPaused) {
+            try {
+                await this._currentAudio.play();
+            } catch (e) {
+                this.logger.error(e, 'Failed to go on with the current track', 'CrossfadeAudioPlayer', 'skipToSecondsAsync');
+            }
+        }
     }
 
     public preloadNext(track: TrackModel): void {
@@ -235,7 +296,7 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
         }
 
         this._crossfadeTimer = window.setInterval(() => {
-            if (!this._preloadedTrack || this._isCrossfading) {
+            if (!this._preloadedTrack || this._isCrossfading || this._isPaused) {
                 return;
             }
 
@@ -253,16 +314,32 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
     }
 
     private async beginCrossfadeAsync(): Promise<void> {
-        if (!this._preloadedTrack || this._isCrossfading) return;
+        if (!this._preloadedTrack || this._isStartingNext || this._isCrossfading) return;
 
-        this._isCrossfading = true;
+        const crossfadeId: number = ++this._crossfadeId;
+        this._isStartingNext = true;
 
         try {
             await this._nextAudio.play();
         } catch (e) {
+            if (crossfadeId !== this._crossfadeId) {
+                // Playback was stopped or paused, or another track was requested, while the next track was starting.
+                return;
+            }
+
+            // The current track plays to its end and reports that it finished. The next track is then played the normal way.
+            this._isStartingNext = false;
+            this._preloadedTrack = undefined;
             this.logger.error(e, 'Failed to play preloaded track', 'CrossfadeAudioPlayer', 'beginCrossfadeAsync');
             return;
         }
+
+        if (crossfadeId !== this._crossfadeId) {
+            return;
+        }
+
+        this._isStartingNext = false;
+        this._isCrossfading = true;
 
         const now: number = this._audioContext.currentTime;
         const fade: number = this.settings.crossfadeDuration;
@@ -275,7 +352,28 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
         this._nextGain.gain.setValueAtTime(0, now);
         this._nextGain.gain.linearRampToValueAtTime(1, now + fade);
 
-        setTimeout(() => this.finishCrossfade(), fade * 1000);
+        this._fadeTimer = setTimeout(() => this.finishCrossfade(), fade * 1000);
+    }
+
+    private cancelCrossfade(): void {
+        this._crossfadeId++;
+        clearTimeout(this._fadeTimer);
+
+        if (this._isStartingNext || this._isCrossfading) {
+            this._nextAudio.pause();
+            this._nextAudio.currentTime = 0;
+        }
+
+        if (this._isCrossfading) {
+            // The fades that are already scheduled would leave the current track silent.
+            this._currentGain.gain.cancelScheduledValues(0);
+            this._currentGain.gain.value = 1;
+            this._nextGain.gain.cancelScheduledValues(0);
+            this._nextGain.gain.value = 0;
+        }
+
+        this._isStartingNext = false;
+        this._isCrossfading = false;
     }
 
     private finishCrossfade(): void {
@@ -293,10 +391,17 @@ export class CrossfadeAudioPlayer implements IAudioPlayer {
         this._preloadedTrack = undefined;
         this._isCrossfading = false;
 
+        // Before telling the others: they may stop playback at once, which must also stop the watcher.
+        this.startCrossfadeWatcher();
+        const playRequestId: number = this._playRequestId;
+
         if (finishedTrack) {
             this._playingPreloadedTrack.next(finishedTrack);
         }
 
-        this.startCrossfadeWatcher();
+        if (this._currentAudio.ended && playRequestId === this._playRequestId) {
+            // The track is shorter than the crossfade: it ended while it was still fading in.
+            this._playbackFinished.next();
+        }
     }
 }

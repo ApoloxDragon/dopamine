@@ -55,6 +55,8 @@ export abstract class SettingsBase {
     public abstract showAlbumCoverInDiscordRichPresence: boolean;
     public abstract detailedListeningStatistics: boolean;
     public abstract enableLastFmScrobbling: boolean;
+    public abstract scrobbleShortTracksToLastFm: boolean;
+    public abstract scrobbleShortTracksToListenbrainz: boolean;
     public abstract enableListenbrainzScrobbling: boolean;
     public abstract playlistsTabSelectedPlaylistFolder: string;
     public abstract playlistsTabSelectedPlaylist: string;

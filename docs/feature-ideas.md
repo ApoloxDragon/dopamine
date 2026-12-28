@@ -120,8 +120,7 @@ What the rename needs:
 ### Order of the work
 
 1. **Hardening** (contextIsolation, a preload with a narrow API, no `@electron/remote`, a Content Security Policy). About 60
-   places in the window's code use Node or Electron directly today. Also: ChartLyrics and part of the Last.fm lookups still go
-   out over plain http; use https or drop them.
+   places in the window's code use Node or Electron directly today.
 2. **Simplification** (owner's wish: less code, fewer ways to get hurt), in small tested pull requests, not one rewrite:
    first the 34 files that exist twice (window and background work, about 2,700 lines), then the largest ones (`settings.ts`,
    `playback.service.ts`). Most of the code is upstream's and the fork adds about 11,700 lines: every upstream file that is

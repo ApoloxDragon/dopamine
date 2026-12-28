@@ -5,6 +5,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { SensitiveInformation } from '../../application/sensitive-information';
+import { UrlUtils } from '../../utils/url-utils';
 
 interface FanartResponse {
     artistthumb: [
@@ -29,7 +30,15 @@ export class FanartApi {
         }
 
         const url: string = `https://webservice.fanart.tv/v3/music/${musicBrainzId}?api_key=${SensitiveInformation.fanartApiKey}`;
-        const response: FanartResponse = await this.httpClient.get<any>(url).toPromise();
-        return response?.artistthumb?.map((value): string => value.url) ?? [];
+        let response: FanartResponse;
+
+        try {
+            response = await this.httpClient.get<any>(url).toPromise();
+        } catch (e: any) {
+            // The error has the whole url, with the API key, and callers log it.
+            throw new Error(`Fanart request failed (${String(e?.status ?? 'unknown error')})`);
+        }
+
+        return response?.artistthumb?.map((value): string => UrlUtils.toHttps(value.url)).filter((url) => url !== '') ?? [];
     }
 }

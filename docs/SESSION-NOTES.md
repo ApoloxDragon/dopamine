@@ -5,9 +5,12 @@ What a new session needs to know without finding it out again. Facts that took t
 
 ## Where things are
 
-- Version on the way: **3.4.0-apolox**, all on `apolox-dev` (official Dopamine 3.0.13 plus its first change after that). 3.3.4 was
-  never released: its changes are part of the 3.4.0 change log section.
-- **Work directly on `apolox-dev`** (owner's choice), no `claude/...` branches. Next: PR `apolox-dev` → `apolox-master` →
+- History, decisions, the Flick fork and open work in pieces: `HANDOFF.md`.
+- **Official Dopamine 3.1.0 has a `migration15` of its own. Ours (CUE) is on users' computers: theirs must become 19.** `HANDOFF.md`, D1.
+- **3.4.0-apolox is released** (2026-12-22; official Dopamine up to 4cb094f5; 3.3.4's changes are part of it). Its published deb
+  passes the smoke test. **3.4.1** is being collected on `apolox-dev` (official
+  Dopamine up to 1fb6d52f, its 3.0.14).
+- **Work directly on `apolox-dev`** (owner's choice), no `claude/...` branches. A release: PR `apolox-dev` → `apolox-master` →
   `release.yml` on `apolox-master` with `publish=true`. **Nothing is released without the owner saying so.**
 - A scheduled Claude task looks for new official changes every Monday at noon and reports to the owner; it changes nothing.
 - **The fork will be called Reuptake from 3.5.0** (not earlier); why and how: `feature-ideas.md`, 3.5.
@@ -20,11 +23,9 @@ What a new session needs to know without finding it out again. Facts that took t
    is on again. Most likely GitHub did it to save compute on an idle fork, as in November; sessions cannot read the setting. If
    it happens again: the banner on the Actions tab, then Settings → Actions → General, then GitHub Support. Since then "Merge
    builds" is Linux only and nothing runs on a schedule: keep it that way.
-2. **3.4.0 builds on every platform** (run 51006002272, commit 483d3ac8, 2026-12-22: Linux, Arch, both Macs, Windows, with the unit
-   tests on each). The installers were built, not started. Its checksum step failed and was fixed after; not run again to save
-   compute. Run "Nightly builds" (by hand, about an hour of compute) again only after dependency or build changes.
+2. **Windows and Mac installers were never started by hand,** only built (with the unit tests on each). Run "Nightly builds" (by
+   hand, about an hour of compute) before a release when dependencies or the build changed.
 3. Not testable in a session: a real network share (gvfs), real Discord, sound, GNOME media controls.
-4. Old branches to delete (below); sessions are not allowed to.
 
 ## What bug reports are usually about
 
@@ -43,7 +44,8 @@ What a new session needs to know without finding it out again. Facts that took t
 - **Never ask a share something synchronously in the window** (`existsSync` can hang for a minute): `checkAsync`, 3 s limit.
 - **Angular removes the styles of closed components.** Classes that several components share belong in `src/css` (as the search box
   since upstream's 4cb094f5), not in one component's scss.
-- **An upstream merge without conflicts can still break the build:** look for files they moved or deleted that our code uses.
+- **An upstream merge without conflicts can still break the build:** look for files they moved or deleted that our code uses, and
+  for fixes both sides made (the same constructor argument twice). New Spanish texts arrive in English; `i18n.spec.ts` lists them.
 - **An album without a cover has `Constants.emptyImage`** (transparent, truthy) as its picture.
 - **`tar` is pinned to 8** (7 has high advisories), and version 8 refuses streams: `node-gyp` must be 13, and `pacote` cannot unpack
   (Angular's tools only look up versions with it, `ng update` works). Sessions install with `--ignore-scripts` and have cached
@@ -52,6 +54,8 @@ What a new session needs to know without finding it out again. Facts that took t
 - **`music-metadata` is ES-module only:** tests that really read files run with `npm run test:esm`, under plain jest they fail.
 - **Release builds run the tests with `apoloxChannel=release`:** a test must not assume a dev build. Check with
   `npm pkg set apoloxChannel=release`, run the tests, set it back to `dev`.
+- **A release stops when one platform's build does.** "The job was not acquired by Runner" (ARM Macs are scarce) is not our fault:
+  `gh api -X POST repos/ApoloxDragon/dopamine/actions/runs/<id>/rerun-failed-jobs` keeps the finished builds and then publishes.
 - **Windows runs the unit tests in CI:** paths in expectations with `path.join`, stored paths with `/`.
 - Upstream sends Discord times in seconds; Discord wants milliseconds (progress bar ended in 1970). Keep ours when merging.
 
@@ -73,11 +77,12 @@ What a new session needs to know without finding it out again. Facts that took t
 GitHub: `gh api` (REST) works; `gh pr` and friends do not. Pushing to `claude/...` and `apolox-dev` works; deleting branches,
 pushing tags and changing Actions settings does not.
 
-## Branches to delete, and how to get one back
+## Deleted branches (2026-12-22), and how to get one back
 
-Kept: `apolox-master` (releases), `apolox-dev` (development) and `master` (copy of official Dopamine). All others were checked on 2026-12-22: nothing exists only there. To restore one: `git push origin <commit>:refs/heads/<name>`.
+Kept: `apolox-master` (releases), `apolox-dev` (development) and `master` (copy of official Dopamine). The owner deleted all
+others after a check that nothing exists only there. To restore one, while GitHub still has the commit: `git push origin <commit>:refs/heads/<name>`.
 
-| Branch | Last commit | Why it can go |
+| Branch | Last commit | Why it could go |
 | --- | --- | --- |
 | `1101_mediaControlIssue` | `a4843a34ad68` | same branch still on digimezzo/dopamine |
 | `1215_turkishAlphabet` | `bca38dc33179` | same branch still on digimezzo/dopamine |

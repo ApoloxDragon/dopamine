@@ -14,6 +14,7 @@ import { PlaylistDecoder } from './playlist-decoder';
 import { PlaylistEntry } from './playlist-entry';
 import { PlaylistFileManager } from './playlist-file-manager';
 import { PlaylistModel } from './playlist-model';
+import { PlaylistNameTakenError } from './playlist-name';
 import { PlaylistServiceBase } from './playlist.service.base';
 import { TrackServiceBase } from '../track/track.service.base';
 import { FileAccessBase } from '../../common/io/file-access.base';
@@ -29,6 +30,7 @@ import { SmartPlaylistParser } from './smart-playlist-parser';
 import { SmartPlaylistQueryBuilder } from './smart-playlist-query-builder';
 import { TrackRepositoryBase } from '../../data/repositories/track-repository.base';
 import { FileFormats } from '../../common/application/file-formats';
+import { CueTrackPath } from '../../common/utils/cue-track-path';
 
 @Injectable()
 export class PlaylistService implements PlaylistServiceBase {
@@ -134,6 +136,15 @@ export class PlaylistService implements PlaylistServiceBase {
             throw new Error('tracksToAdd is undefined');
         }
 
+        if (this.isSmartPlaylistPath(playlistPath)) {
+            this.logger.warn(
+                `Attempted to add tracks to smart playlist '${playlistPath}'. Ignoring request.`,
+                'PlaylistService',
+                'addTracksToPlaylistAsync',
+            );
+            return;
+        }
+
         try {
             for (const path of tracksToAdd.map((x) => x.path)) {
                 await this.fileAccess.appendTextToFileAsync(playlistPath, path);
@@ -203,19 +214,13 @@ export class PlaylistService implements PlaylistServiceBase {
         }
 
         try {
-            const allPlaylistTracks: TrackModel[] = await this.decodePlaylistAsync(playlistPath);
-            const playlistTracksAfterRemoval: TrackModel[] = [];
-            const trackPathsToRemove: string[] = tracksToRemove.map((x) => x.path);
-
-            for (const playlistTrack of allPlaylistTracks) {
-                if (!trackPathsToRemove.includes(playlistTrack.path)) {
-                    playlistTracksAfterRemoval.push(playlistTrack);
-                }
-            }
+            // Uses the playlist entries instead of the tracks, to keep tracks which are unavailable (e.g. on an unplugged drive).
+            const playlistEntries: PlaylistEntry[] = await this.playlistDecoder.decodePlaylistAsync(playlistPath);
+            const trackPathsToRemove: Set<string> = new Set(tracksToRemove.map((x) => x.path.toLowerCase()));
 
             await this.fileAccess.replaceMultiLineTextInFileAsync(
                 playlistPath,
-                playlistTracksAfterRemoval.map((x) => x.path),
+                playlistEntries.filter((x) => !trackPathsToRemove.has(x.decodedPath.toLowerCase())).map((x) => x.line),
             );
         } catch (e: unknown) {
             this.logger.error(
@@ -261,15 +266,22 @@ export class PlaylistService implements PlaylistServiceBase {
         try {
             if (playlist.isDefault) {
                 playlist = this.playlistFileManager.createPlaylist(this.activePlaylistFolder, newName);
+                newName = playlist.name;
                 this.logger.info(`Created new playlist '${playlist.path}'`, 'PlaylistService', 'updatePlaylistDetailsAsync');
             }
 
             await this.playlistFileManager.updatePlaylistAsync(playlist, newName, newImagePath);
-
-            this.playlistsChanged.next();
         } catch (e: unknown) {
             this.logger.error(e, 'Could not update playlist details', 'PlaylistService', 'updatePlaylistDetailsAsync');
+
+            if (e instanceof PlaylistNameTakenError) {
+                throw e;
+            }
+
             throw new Error(e instanceof Error ? e.message : 'Unknown error');
+        } finally {
+            // Also after a failure: the playlist can be created or renamed already, when only its cover could not be copied.
+            this.playlistsChanged.next();
         }
     }
 
@@ -324,8 +336,11 @@ export class PlaylistService implements PlaylistServiceBase {
 
         const albumKeyIndex = this.settings.albumKeyIndex;
 
+        // The path of a CUE song ("album.flac|3") is not a file. It is only looked up in the library, never on the disk.
+        const isCuePath = (path: string): boolean => CueTrackPath.parse(path) != undefined;
+
         const playablePaths: string[] = playlistEntries
-            .filter((entry) => this.fileValidator.isPlayableAudioFile(entry.decodedPath))
+            .filter((entry) => isCuePath(entry.decodedPath) || this.fileValidator.isPlayableAudioFile(entry.decodedPath))
             .map((entry) => entry.decodedPath);
 
         const dbTracks = this.trackRepository.getTracksForPaths(playablePaths);
@@ -337,9 +352,16 @@ export class PlaylistService implements PlaylistServiceBase {
             }
         }
 
+        const playableCueAudioPaths = new Map<string, boolean>();
+
         for (const path of playablePaths) {
             const dbTrackModel = dbTracksByPath.get(path.toLowerCase());
-            if (dbTrackModel != undefined) {
+
+            if (isCuePath(path)) {
+                if (dbTrackModel != undefined && this.isPlayableCueTrack(dbTrackModel, playableCueAudioPaths)) {
+                    tracks.push(dbTrackModel);
+                }
+            } else if (dbTrackModel != undefined) {
                 tracks.push(dbTrackModel);
             } else {
                 const track: TrackModel = await this.trackModelFactory.createFromFileAsync(path, albumKeyIndex);
@@ -348,6 +370,18 @@ export class PlaylistService implements PlaylistServiceBase {
         }
 
         return tracks;
+    }
+
+    // The songs of an album share one file, which is checked once.
+    private isPlayableCueTrack(track: TrackModel, playableAudioPaths: Map<string, boolean>): boolean {
+        if (!track.isCueTrack) {
+            return false;
+        }
+
+        const isPlayable: boolean = playableAudioPaths.get(track.audioPath) ?? this.fileValidator.isPlayableAudioFile(track.audioPath);
+        playableAudioPaths.set(track.audioPath, isPlayable);
+
+        return isPlayable;
     }
 
     private decodeSmartPlaylist(playlistPath: string): TrackModel[] {
@@ -381,6 +415,16 @@ export class PlaylistService implements PlaylistServiceBase {
             return;
         }
 
+        // The file of a smart playlist holds its rules, not songs.
+        if (this.isSmartPlaylistPath(tracks[0].playlistPath)) {
+            this.logger.warn(
+                `Attempted to reorder tracks of smart playlist '${tracks[0].playlistPath}'. Ignoring request.`,
+                'PlaylistService',
+                'updatePlaylistOrderAsync',
+            );
+            return;
+        }
+
         this._isUpdatingPlaylistFile = true;
         this.delayedUpdatePlaylistFile.next(new PlaylistUpdateInfo(tracks[0].playlistPath, tracks));
     }
@@ -393,10 +437,20 @@ export class PlaylistService implements PlaylistServiceBase {
 
     private async updatePlaylistFileAsync(playlistPath: string, tracks: TrackModel[]): Promise<void> {
         try {
-            await this.fileAccess.replaceMultiLineTextInFileAsync(
-                playlistPath,
-                tracks.map((x) => x.path),
+            const playlistEntries: PlaylistEntry[] = await this.playlistDecoder.decodePlaylistAsync(playlistPath);
+            const orderedPaths: string[] = tracks.map((x) => x.path);
+            const availablePaths: Set<string> = new Set(orderedPaths.map((x) => x.toLowerCase()));
+
+            // Every line stays as it was (e.g. a relative path), only its position changes
+            const linesByPath: Map<string, string | Buffer> = new Map(playlistEntries.map((x) => [x.decodedPath.toLowerCase(), x.line]));
+            const orderedLines: (string | Buffer)[] = orderedPaths.map((x) => linesByPath.get(x.toLowerCase()) ?? x);
+
+            // Tracks which are unavailable (e.g. on an unplugged drive) keep their position in the playlist
+            const lines: (string | Buffer)[] = playlistEntries.map((x) =>
+                availablePaths.has(x.decodedPath.toLowerCase()) ? (orderedLines.shift() ?? x.line) : x.line,
             );
+
+            await this.fileAccess.replaceMultiLineTextInFileAsync(playlistPath, [...lines, ...orderedLines]);
         } catch (e: unknown) {
             this.logger.error(e, `Could not update tracks in playlist '${playlistPath}'`, 'PlaylistService', 'updatePlaylistFileAsync');
             throw new Error(e instanceof Error ? e.message : 'Unknown error');

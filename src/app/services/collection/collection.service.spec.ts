@@ -1,3 +1,6 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { Subscription } from 'rxjs';
 import { IMock, It, Mock, Times } from 'typemoq';
 import { DateTime } from '../../common/date-time';
@@ -125,6 +128,71 @@ describe('CollectionService', () => {
             // Assert
             desktopMock.verify((x) => x.moveFileToTrashAsync('path1'), Times.once());
             expect(result).toBeFalsy();
+        });
+
+        describe('the audio file of a CUE album, as the Folders view shows it', () => {
+            let root: string;
+            let albumPath: string;
+            let songPath: string;
+
+            beforeEach(() => {
+                root = fs.mkdtempSync(path.join(os.tmpdir(), 'dopamine-collection-'));
+                albumPath = path.join(root, 'Album.flac');
+                songPath = path.join(root, 'Song.flac');
+                fs.writeFileSync(albumPath, 'album');
+                fs.writeFileSync(songPath, 'song');
+                desktopMock.setup((x) => x.moveFileToTrashAsync(It.isAny())).returns((x) => fs.promises.unlink(x));
+            });
+
+            afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+            function createFileModel(filePath: string): TrackModel {
+                return new TrackModel(new Track(filePath), dateTimeMock.object, translatorServiceMock.object, settingsMock);
+            }
+
+            it('should be kept, while an ordinary file next to it is deleted', async () => {
+                trackRepositoryMock.setup((x) => x.getCueAudioPaths()).returns(() => [albumPath]);
+
+                const result: boolean = await service.deleteTracksAsync([createFileModel(albumPath), createFileModel(songPath)]);
+
+                expect(result).toBe(false);
+                expect(fs.readdirSync(root)).toEqual(['Album.flac']);
+            });
+
+            it.each([
+                ['C:\\Music\\Album.flac', 'c:/music//album.FLAC'],
+                ['/music/Caf\u00e9.flac', '/music/Cafe\u0301.flac'],
+                ["/music/O'Brien | 1.flac", "/music/O'Brien | 1.flac"],
+            ])('should be recognized: %s', async (audioPath, pathInFoldersView) => {
+                trackRepositoryMock.setup((x) => x.getCueAudioPaths()).returns(() => [audioPath]);
+
+                expect(await service.deleteTracksAsync([createFileModel(pathInFoldersView)])).toBe(false);
+
+                desktopMock.verify((x) => x.moveFileToTrashAsync(It.isAny()), Times.never());
+            });
+
+            it.each(['Album.flac.mp3', 'Album.fla', 'lbum.flac', 'Other/Album.flac'])(
+                'should not protect another file: %s',
+                async (name) => {
+                    const filePath: string = path.join(root, name);
+                    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+                    fs.writeFileSync(filePath, 'song');
+                    trackRepositoryMock.setup((x) => x.getCueAudioPaths()).returns(() => [albumPath]);
+
+                    expect(await service.deleteTracksAsync([createFileModel(filePath)])).toBe(true);
+
+                    expect(fs.existsSync(filePath)).toBe(false);
+                    expect(fs.existsSync(albumPath)).toBe(true);
+                },
+            );
+
+            it('should delete nothing at all when the library cannot be read', async () => {
+                trackRepositoryMock.setup((x) => x.getCueAudioPaths()).throws(new Error('database is locked'));
+
+                await expect(service.deleteTracksAsync([createFileModel(albumPath), createFileModel(songPath)])).rejects.toThrow('locked');
+
+                expect(fs.readdirSync(root).sort()).toEqual(['Album.flac', 'Song.flac']);
+            });
         });
 
         it('should delete tracks from the database', async () => {

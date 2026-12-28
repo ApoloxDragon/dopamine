@@ -120,12 +120,6 @@ export class Constants {
             'https://github.com/JoshuaWise/better-sqlite3/blob/master/LICENSE',
         ),
         new ExternalComponent(
-            'cheerio',
-            'The fast, flexible, and elegant library for parsing and manipulating HTML and XML.',
-            'https://github.com/cheeriojs/cheerio',
-            'https://github.com/cheeriojs/cheerio/blob/main/LICENSE',
-        ),
-        new ExternalComponent(
             'electron-log',
             'Just a simple logging module for your Electron application.',
             'https://github.com/megahertz/electron-log',
@@ -142,12 +136,6 @@ export class Constants {
             'Blazing fast array sorting with TypeScript support.',
             'https://github.com/snovakovic/fast-sort',
             'https://github.com/snovakovic/fast-sort/blob/master/LICENSE',
-        ),
-        new ExternalComponent(
-            'Fast HTML Parser',
-            'A very fast HTML parser, generating a simplified DOM, with basic element query support. ',
-            'https://github.com/taoqf/node-html-parser',
-            'https://github.com/taoqf/node-html-parser/blob/main/LICENSE',
         ),
         new ExternalComponent(
             'fast-xml-parser',

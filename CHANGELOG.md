@@ -3,6 +3,56 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.1-apolox] - 2026-12-28
+
+**Please update.** This version fixes several ways in which Dopamine could delete files or playlists you wanted to keep, and brings the
+newest fixes from official Dopamine. ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.14 by Digimezzo.
+
+### Added
+
+- Songs shorter than 30 seconds can be sent to Last.fm and ListenBrainz too, once they have played to the end. Off by default
+  (Settings, Online).
+
+### Changed
+
+- Two outside parts with known security problems are gone from Dopamine. One was only used to read lyrics pages, which the app
+  now does by itself, and the other wasn't used at all.
+- Song lookups on Last.fm and cover downloads always use an encrypted connection. ChartLyrics is gone as a source of lyrics, because
+  it can't be reached safely. Lyrics still come from LRCLIB and AZLyrics.
+
+### Fixed
+
+- **Important:** deleting a playlist folder deleted everything in it, also songs and other files of yours. Now only the playlists go,
+  and Dopamine tells you when the folder stays because something else is in it.
+- Deleting or changing a playlist could delete a picture of yours that starts with the playlist's name, or another playlist's cover.
+- Giving a playlist or playlist folder a name that is already in use replaced the other one. Now Dopamine says the name is taken.
+- Deleting an album that is one file with a CUE sheet in the Folders page looked like deleting one song, but the whole album went.
+  Dopamine doesn't delete those files any more.
+- Changing a playlist while a drive or server is off no longer removes the songs that can't be found at that moment.
+- With crossfade on, the music could stop for good after the last song of a list, even when it should repeat or play on.
+- Songs from albums with a CUE sheet now show up, play and stay in your own playlists. Before, they were invisible there and were
+  removed the next time you changed the playlist.
+- Moving a song inside a smart playlist replaced the playlist's rules. The songs of a smart playlist can't be moved any more.
+- Playlists made by other programs show all their songs, also with accents in the names or with paths relative to the playlist.
+- Your library works again when you come from official Dopamine 3.1.0. Dopamine adds what was missing and keeps everything you have.
+- Windows: the installer no longer uses a folder that has other files in it, because updating or uninstalling empties that folder.
+- With crossfade on: the music goes on when the next song can't be opened (for example on a server that is asleep), pausing or
+  stopping halfway no longer mixes up songs, and going back in a song keeps you in that song.
+- The sleep timer really stops the music, also when a song ends while it is fading out.
+- Dopamine no longer waits forever for Last.fm, and no longer writes its own access keys to the log when a lookup fails.
+- Gapless playback and crossfade can no longer be switched on together: only crossfade worked then. If you had both on,
+  crossfade stays on.
+- The side panels can't be made too narrow or too wide any more, and their titles are cut off neatly when there is little room.
+- Discord shows "Listening to Dopamine" for songs without an artist, instead of "Listening to Unknown artist".
+- About 25 texts that were still in English when the app is in Spanish. (The notes of 3.4.0 said all of them were done.)
+
+### Good to know
+
+- Windows: if you installed Dopamine in a folder with other files of yours, move those files out **before** you update. The
+  uninstaller of the version you have now still empties that folder, for example `Music\Dopamine`, where playlists are kept.
+- The Windows and Mac versions are built and tested automatically, but nobody has tried them by hand yet, and the Windows installer
+  has changed. If something is off there, let us know.
+
 ## [3.4.0-apolox] - 2026-12-22
 
 A big one: music on a home server keeps playing even after a restart, and everything new from official Dopamine 3.0.13 (and the
@@ -239,12 +289,21 @@ ApoloxDragon's fork of Dopamine, based on Dopamine 3.0.12 by Digimezzo.
 
 - Album covers missing or outdated on the lock screen and in the operating system's media controls (large covers and cached covers were not shown)
 - Long song titles no longer make Discord drop the Rich Presence
-## [3.0.14] - 2026-12-21
+
+## [3.0.14] - 2026-12-22
+
+### Added
+
+- Setting that allows scrobbling songs that are shorter than 30 seconds
 
 ### Fixed
 
 - Translations are not sorted alphabetically
 - Translation updates are not visible when custom translation is available
+- Sidebars don't have a minimum and maximum limit for their width
+- Search bar is not themed on Now playing and Highlights screens
+- Crash when trying to play a song from the Songs screen
+- Gapless and crossfade toggles could be enabled together while only crossfade was enabled anyway
 
 ## [3.0.13] - 2026-12-20
 

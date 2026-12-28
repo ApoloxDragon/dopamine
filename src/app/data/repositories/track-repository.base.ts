@@ -12,6 +12,7 @@ export abstract class TrackRepositoryBase {
     public abstract getTracksForAlbumArtists(albumArtists: string[]): Track[] | undefined;
     public abstract getTracksForGenres(genres: string[]): Track[] | undefined;
     public abstract getTracksForPaths(paths: string[]): Track[] | undefined;
+    public abstract getCueAudioPaths(): string[] | undefined;
     public abstract getAlbumDataForAlbumKey(albumKeyIndex: string, albumKey: string): AlbumData[] | undefined;
     public abstract getAllAlbumData(albumKeyIndex: string): AlbumData[] | undefined;
     public abstract getMostPlayedAlbumData(albumKeyIndex: string, limit: number): AlbumData[] | undefined;

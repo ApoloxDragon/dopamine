@@ -26,6 +26,7 @@ import { Migration15 } from './migrations/migration15';
 import { Migration16 } from './migrations/migration16';
 import { Migration17 } from './migrations/migration17';
 import { Migration18 } from './migrations/migration18';
+import { SchemaRepairer } from './schema-repairer';
 
 @Injectable()
 export class DatabaseMigrator implements DatabaseMigratorBase {
@@ -96,8 +97,24 @@ export class DatabaseMigrator implements DatabaseMigratorBase {
             } catch (e: unknown) {
                 this.logger.error(e, `Could not perform migration: ${migration.name}`, 'DatabaseMigrator', 'migrateAsync');
 
+                this.rollBack(database);
+
+                // The next migration would raise the version above this one, which would then never be tried again.
+                break;
+            }
+        }
+
+        new SchemaRepairer(this.logger).repair(database);
+    }
+
+    private rollBack(database: any): void {
+        try {
+            // SQLite already rolls back by itself after some errors, for example a full disk. An error here would stop the startup.
+            if (database.inTransaction === true) {
                 database.prepare('ROLLBACK;').run();
             }
+        } catch (e: unknown) {
+            this.logger.error(e, 'Could not roll back', 'DatabaseMigrator', 'rollBack');
         }
     }
 

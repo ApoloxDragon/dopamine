@@ -1,7 +1,7 @@
 # Android: draft plan (not started)
 
-**Status: draft, on hold.** Dopamine stays a desktop app for now. This file keeps the findings, so a decision can be
-made later without starting over. The owner's current preference is route C: fork an existing FOSS Android player.
+**Status: decided (2026-12-26), route C.** Dopamine stays a desktop app; on Android there is a fork of Flick
+(`ApoloxDragon/Flick`, see `HANDOFF.md`). This file keeps the reasons and the other routes.
 
 ## Why it is not a simple port
 

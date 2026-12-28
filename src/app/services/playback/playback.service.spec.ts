@@ -1394,6 +1394,57 @@ describe('PlaybackService', () => {
 
             audioPlayerMock.verify((x) => x.fadeAsync(0, 10000), Times.once());
         });
+
+        it.each(['ends', 'has crossfaded into the next one'])(
+            'should stop, and not go on with the next song, when the song %s while the stop fades out',
+            async (how) => {
+                const service = await playing();
+                let fadeDone: () => void = () => undefined;
+                audioPlayerMock
+                    .setup((x) => x.fadeAsync(It.isAny(), It.isAny()))
+                    .returns(() => new Promise<void>((resolve) => (fadeDone = resolve)));
+                service.stopPlayback(10000);
+
+                if (how === 'ends') {
+                    playbackFinished.next();
+                } else {
+                    playingPreloadedTrack.next(trackModel2);
+                }
+                await new Promise<void>((resolve) => setTimeout(resolve, 0));
+                fadeDone();
+                await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+                audioPlayerMock.verify((x) => x.playAsync(trackModel2), Times.never());
+                audioPlayerMock.verify((x) => x.setFadeLevel(1), Times.atLeast(2));
+                expect([service.isPlaying, service.canPause, service.currentTrack]).toEqual([false, false, trackModel1]);
+            },
+        );
+    });
+
+    describe('preloading the next song', () => {
+        beforeEach(() => jest.useFakeTimers());
+        afterEach(() => jest.useRealTimers());
+
+        it.each(['has no next song', 'is still starting'])(
+            'should not preload for a song that was replaced by one that %s',
+            async (what) => {
+                const service: PlaybackService = createService();
+                queueMock.setup((x) => x.getFirstTrack()).returns(() => trackModel1);
+                queueMock.setup((x) => x.getNextTrack(trackModel1, It.isAny())).returns(() => trackModel2);
+                queueMock.setup((x) => x.getNextTrack(trackModel4, It.isAny())).returns(() => undefined);
+                await service.enqueueAndPlayTracksAsync(trackModels);
+
+                if (what === 'is still starting') {
+                    audioPlayerMock.setup((x) => x.playAsync(trackModel4)).returns(() => new Promise<void>(() => undefined));
+                    void service.playQueuedTrackAsync(trackModel4);
+                } else {
+                    await service.playQueuedTrackAsync(trackModel4);
+                }
+                await jest.advanceTimersByTimeAsync(10000);
+
+                audioPlayerMock.verify((x) => x.preloadNext(It.isAny()), Times.never());
+            },
+        );
     });
 
     describe('songs that cannot be reached (network folder offline)', () => {
@@ -1570,6 +1621,20 @@ describe('PlaybackService', () => {
             resolveFade();
             await flush();
 
+            audioPlayerMock.verify((x) => x.pause(), Times.once());
+        });
+
+        it('should stay paused when a crossfade ends while the pause fades out', async () => {
+            const service = await playWithFade();
+            service.pause();
+
+            playingPreloadedTrack.next(trackModel2);
+            await flush();
+
+            expect([service.canResume, service.canPause, service.currentTrack]).toEqual([true, false, trackModel2]);
+
+            resolveFade();
+            await flush();
             audioPlayerMock.verify((x) => x.pause(), Times.once());
         });
 

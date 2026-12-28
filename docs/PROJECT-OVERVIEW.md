@@ -21,7 +21,7 @@ Free and open source under GPL-3.0, based on Dopamine 3.0.13 by Digimezzo.
 | 3.3.2-apolox | 2026-11-25 | 13, 16 | Continuous play, album/artist likes (migration 18), `dopamine.json`, year in review, clearer input dialogs |
 | 3.3.3-apolox | 2026-11-25 | 15, 17 | Connected network drives (opt-in), smb:// addresses, search box in Settings |
 | 3.3.4-apolox | not released, came out with 3.4.0 | 18–24 | Share under another name, reconnect, song cache, network drive nicknames, strict cache safety |
-| 3.4.0-apolox | not released | upstream 3.0.13 merge | Angular 21, Electron 43, music-metadata, new Discord client, upstream's new features, startup share check in the background, Spanish |
+| 3.4.0-apolox | 2026-12-22 | 25, 26 | Angular 21, Electron 43, music-metadata, new Discord client, upstream's new features, startup share check in the background, Spanish |
 
 Release process (from 2026-11-28, see `dev-builds.md`): work goes into `apolox-dev` by PR; for a release, `apolox-dev` is
 merged into `apolox-master` and `release.yml` runs there with `publish=true` (tags cannot be pushed from the sessions). Notes come from the change log section via `scripts/release-notes.js`. Publish oldest first.
@@ -108,8 +108,7 @@ For the next release: `scripts/dev/upstream-diff.sh`, then `upstream-sync-plan.m
 
 ## 5. What comes next
 
-- **3.4.0:** this merge. Owner tests the deb (network share, CUE albums, Discord, the look), then `apolox-dev` →
-  `apolox-master` and `release.yml`.
+- **3.4.0:** released on 2026-12-22.
 - **After that (3.4.x):** Navidrome/Subsonic client, bit-perfect output on Linux with optional EQ, MusicBrainz tagging +
   batch tag editor + file organiser; small ones: queue improvements, Ctrl+K, duplicate finder.
 - **3.5.0:** the fork is renamed **Reuptake** (privacy first; see `feature-ideas.md`). Electron hardening (contextIsolation, preload, no @electron/remote, CSP) first, then the **phone remote**
@@ -158,5 +157,6 @@ Still open:
 1. **Translations:** about 180 texts of this fork (and some upstream ones) are still English in the other 23 languages.
 2. **Tabs kept in memory:** D22 in `cue-support/DRAFTS.md`. Much less urgent now: a tab shows its content 150–210 ms after
    the click (`app-smoke.js`).
-3. **Advisories left:** `parse5` 7 (reading lyrics pages; version 8 is ES-module only) and `plist` 3 (only used to build
-   the Mac version). Both can only crash or hang on crafted input. Try again when cheerio and electron-builder update.
+3. **Advisories left (2026-12-23):** none critical or high in the app itself since 3.4.1, which removed `cheerio` and the unused
+   `node-html-parser` (AZLyrics pages are read with the browser's own parser). In the build tools only: `domutils` 3 (Angular's
+   critical-CSS step, reads our own page; the fix is ES-module only) and `plist` 3 (Mac builds).

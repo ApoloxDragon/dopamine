@@ -455,3 +455,15 @@ None of this replaces trying it in the app with real albums: see "Testing in the
 
 - **2026-12-22** · `Changed` · Merged upstream 4cb094f5 (search box colours on now playing and highlight)
     - They moved search-box.component.scss to src/css/search-box.scss; the queue and the Settings search no longer load the old file. Work happens directly on apolox-dev from now on.
+
+- **2026-12-22** · `Added` · 3.4.0-apolox released
+    - Run 51021874628: the ARM Mac job found no machine at first, rerun published it. app-smoke.js can run a packaged app (DOPAMINE_APP); the published deb passes.
+
+- **2026-12-23** · `Changed` · Merged upstream up to 1fb6d52f (3.0.14)
+    - 11 conflicts. Kept ours for Discord (status shows the artist via status_display_type; their activity name is supported by the client but not sent). Songs table: both sides added 'settings', ours removed. New crossfade-audio-player.spec.ts; Spanish leftovers translated, with a test.
+
+- **2026-12-23** · `Security` · cheerio and node-html-parser removed
+    - New domutils advisories (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) without a fix for version 3. AZLyrics uses DOMParser; same result on a real page. In the app: 15 -> 6 vulnerable packages, high 7 -> 0.
+
+- **2026-12-28** · `Fixed` · Data-loss and security round for 3.4.1, by agents at high effort, reviewed
+    - Playlist deletes/overwrites, CUE in playlists, smart playlist rules, encodings, SchemaRepairer for official 3.1.0 databases, installer folder, crossfade failures, https only, keys out of the log. docs/SECURE-CODING.md.

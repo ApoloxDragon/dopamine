@@ -42,6 +42,7 @@ export class PlaybackService {
     private playbackResumed: Subject<void> = new Subject();
     private playbackStopped: Subject<void> = new Subject();
     private playbackSkipped: Subject<void> = new Subject();
+    private playbackFinished: Subject<TrackModel> = new Subject();
     private _progress: PlaybackProgress = new PlaybackProgress(0, 0);
     private _volume: number = 0;
     private _loopMode: LoopMode = LoopMode.None;
@@ -150,6 +151,7 @@ export class PlaybackService {
     public playbackResumed$: Observable<void> = this.playbackResumed.asObservable();
     public playbackStopped$: Observable<void> = this.playbackStopped.asObservable();
     public playbackSkipped$: Observable<void> = this.playbackSkipped.asObservable();
+    public playbackFinished$: Observable<TrackModel> = this.playbackFinished.asObservable();
 
     public async enqueueAndPlayTracksAsync(tracksToEnqueue: TrackModel[]): Promise<void> {
         if (tracksToEnqueue.length === 0) {
@@ -557,6 +559,8 @@ export class PlaybackService {
     private async playAsync(trackToPlay: TrackModel, isPlayingPreviousTrack: boolean): Promise<void> {
         // A new track always starts at full volume, even if a pause or stop was fading out.
         this.resetFade();
+        // The next track of the previous one must not be preloaded into this one.
+        clearTimeout(this._preloadTimeoutId);
         await this.audioPlayer.playAsync(trackToPlay);
         this.postPlay(trackToPlay, isPlayingPreviousTrack);
 
@@ -586,6 +590,8 @@ export class PlaybackService {
     }
 
     private preloadNextTrackAfterDelay(): void {
+        clearTimeout(this._preloadTimeoutId);
+
         if (this.loopMode === LoopMode.One) {
             return;
         }
@@ -593,9 +599,6 @@ export class PlaybackService {
         const nextTrack: TrackModel | undefined = this.queue.getNextTrack(this.currentTrack, this.loopMode === LoopMode.All);
 
         if (nextTrack) {
-            if (this._preloadTimeoutId !== undefined && this._preloadTimeoutId !== null) {
-                clearTimeout(this._preloadTimeoutId);
-            }
             this._preloadTimeoutId = setTimeout(
                 () => {
                     if (this.currentTrack === undefined) {
@@ -681,9 +684,14 @@ export class PlaybackService {
         }
 
         this.increasePlayCountAndDateLastPlayedForCurrentTrack();
+        this.notifyOfCurrentTrackFinished();
 
         if (this.stopAfterCurrentTrack) {
             this.stopPlayback(0);
+            return;
+        }
+
+        if (this.stopIfFadingOutToStop()) {
             return;
         }
 
@@ -832,10 +840,15 @@ export class PlaybackService {
 
     private async playingPreloadedTrackHandler(preloadedTrack: TrackModel): Promise<void> {
         this.increasePlayCountAndDateLastPlayedForCurrentTrack();
+        this.notifyOfCurrentTrackFinished();
 
         if (this.stopAfterCurrentTrack) {
             // Gapless: the next song has just started. Stop it at once (the sleep timer asked to stop after the song).
             this.stopPlayback(0);
+            return;
+        }
+
+        if (this.stopIfFadingOutToStop()) {
             return;
         }
 
@@ -845,6 +858,29 @@ export class PlaybackService {
         }
 
         this.postPlay(preloadedTrack, false);
+
+        if (this._isFadingOut) {
+            // pause() was called and is still fading out: the audio pauses when the fade ends.
+            this.postPause();
+        }
+    }
+
+    /** The song ended while a stop (sleep timer) was still fading out: stops now instead of going on with the next song. */
+    private stopIfFadingOutToStop(): boolean {
+        if (!this._isFadingOut || this._isPlaying) {
+            return false;
+        }
+
+        this.audioPlayer.stop();
+        this.resetFade();
+
+        return true;
+    }
+
+    private notifyOfCurrentTrackFinished(): void {
+        if (this.currentTrack != undefined) {
+            this.playbackFinished.next(this.currentTrack);
+        }
     }
 
     private increaseCountersForCurrentTrackBasedOnProgress(): void {

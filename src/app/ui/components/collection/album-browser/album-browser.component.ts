@@ -48,7 +48,7 @@ export class AlbumBrowserComponent extends BaseVirtualScrollBrowser implements O
         private applicationService: ApplicationServiceBase,
         private albumRowsGetter: AlbumRowsGetter,
         private nativeElementProxy: NativeElementProxy,
-        public selectionWatcher: SelectionWatcher,
+        public selectionWatcher: SelectionWatcher<AlbumModel>,
         public contextMenuOpener: ContextMenuOpener,
         public addToPlaylistMenu: AddToPlaylistMenu,
         private settings: SettingsBase,
@@ -61,7 +61,7 @@ export class AlbumBrowserComponent extends BaseVirtualScrollBrowser implements O
         super(scrollPositionService, searchService);
 
         this.selectionWatcher.onSelectAll = (): void => {
-            this.albumsPersister.setSelectedAlbums(this.selectionWatcher.selectedItems as AlbumModel[]);
+            this.albumsPersister.setSelectedAlbums(this.selectionWatcher.selectedItems);
         };
     }
 
@@ -183,7 +183,7 @@ export class AlbumBrowserComponent extends BaseVirtualScrollBrowser implements O
 
     public setSelectedAlbums(event: MouseEvent, albumToSelect: AlbumModel): void {
         this.selectionWatcher.setSelectedItems(event, albumToSelect);
-        this.albumsPersister.setSelectedAlbums(this.selectionWatcher.selectedItems as AlbumModel[]);
+        this.albumsPersister.setSelectedAlbums(this.selectionWatcher.selectedItems);
     }
 
     public get hasSelectedAlbums(): boolean {
@@ -282,7 +282,7 @@ export class AlbumBrowserComponent extends BaseVirtualScrollBrowser implements O
     }
 
     public async onEditAsync(album: AlbumModel): Promise<void> {
-        const selectedAlbums: AlbumModel[] = this.selectionWatcher.selectedItems as AlbumModel[];
+        const selectedAlbums: AlbumModel[] = this.selectionWatcher.selectedItems;
         const albumsToEdit: AlbumModel[] = selectedAlbums.length > 0 ? selectedAlbums : [album];
 
         await this.dialogService.showEditAlbumsAsync(albumsToEdit);

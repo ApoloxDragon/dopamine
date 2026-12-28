@@ -2,6 +2,7 @@
 // Smoke test of the real app (Electron, built with `npm run build:prod`) on a small real library: indexing, every page,
 // playing from the song table, a CUE album, the context menus and the Settings pages. Fails on any error in the window.
 // Usage: xvfb-run -a -s "-screen 0 1400x900x24" node scripts/dev/app-smoke.js [output-dir]
+// A packaged app: DOPAMINE_APP=/path/to/opt/Dopamine/dopamine in front of it.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -79,8 +80,9 @@ async function main() {
     );
 
     const app = await electron.launch({
-        executablePath: path.join(root, 'node_modules/.bin/electron'),
-        args: [root, '--no-sandbox', '--disable-gpu', '--autoplay-policy=no-user-gesture-required'],
+        // DOPAMINE_APP: a packaged app (for example from a release's .deb) instead of this folder's build.
+        executablePath: process.env.DOPAMINE_APP ?? path.join(root, 'node_modules/.bin/electron'),
+        args: [...(process.env.DOPAMINE_APP ? [] : [root]), '--no-sandbox', '--disable-gpu', '--autoplay-policy=no-user-gesture-required'],
         env: { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), NODE_OPTIONS: '' },
         timeout: 60000,
     });

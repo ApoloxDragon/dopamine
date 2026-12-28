@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { randomBytes } from 'crypto';
 import * as events from 'events';
 import * as fs from 'fs-extra';
 import * as os from 'os';
@@ -149,6 +150,30 @@ export class FileAccess implements FileAccessBase {
         return fs.existsSync(pathToCheck);
     }
 
+    /**
+     * Whether a file or folder other than currentPath has this path already, so that renaming to it would overwrite something.
+     * Names that differ only in case or in Unicode form count as the same, because they are one file on Windows and Mac.
+     */
+    public isPathTaken(newPath: string, currentPath?: string): boolean {
+        const directoryPath: string = path.dirname(newPath);
+
+        if (!fs.existsSync(directoryPath)) {
+            return false;
+        }
+
+        const comparable = (name: string): string => name.normalize('NFC').toLowerCase();
+        const newName: string = comparable(path.basename(newPath));
+        const currentName: string | undefined =
+            currentPath != undefined && path.dirname(currentPath) === directoryPath ? path.basename(currentPath) : undefined;
+
+        if (fs.readdirSync(directoryPath).some((x) => x !== currentName && comparable(x) === newName)) {
+            return true;
+        }
+
+        // The disk can see more names as equal than we do.
+        return (currentName == undefined || comparable(currentName) !== newName) && fs.existsSync(newPath);
+    }
+
     public async pathExistsAsync(pathToCheck: string): Promise<boolean> {
         return await fs.pathExists(pathToCheck);
     }
@@ -182,8 +207,14 @@ export class FileAccess implements FileAccessBase {
         }
     }
 
-    public deleteDirectoryRecursively(directoryPath: string): void {
-        fs.rmdirSync(directoryPath, { recursive: true });
+    public async deleteDirectoryIfEmptyAsync(directoryPath: string): Promise<boolean> {
+        if ((await fs.readdir(directoryPath)).length > 0) {
+            return false;
+        }
+
+        await fs.rmdir(directoryPath);
+
+        return true;
     }
 
     public renameFileOrDirectory(oldPath: string, newPath: string): void {
@@ -263,12 +294,46 @@ export class FileAccess implements FileAccessBase {
 }
 
     public async appendTextToFileAsync(filePath: string, text: string): Promise<void> {
-        await fs.outputFile(filePath, `${text}${os.EOL}`, { flag: 'a' });
+        // Files of other programs can end without a line break. The text must not be glued to their last line.
+        const lineBreak: string = (await this.hasOpenLastLineAsync(filePath)) ? os.EOL : '';
+        await fs.outputFile(filePath, `${lineBreak}${text}${os.EOL}`, { flag: 'a' });
     }
 
-    public async replaceMultiLineTextInFileAsync(filePath: string, textLines: string[]): Promise<void> {
-        const multiLineText: string = textLines.join(os.EOL);
-        await fs.outputFile(filePath, `${multiLineText}${os.EOL}`);
+    private async hasOpenLastLineAsync(filePath: string): Promise<boolean> {
+        if (!(await fs.pathExists(filePath))) {
+            return false;
+        }
+
+        const file: number = await fs.open(filePath, 'r');
+
+        try {
+            const size: number = (await fs.fstat(file)).size;
+
+            if (size === 0) {
+                return false;
+            }
+
+            const lastByte: Buffer = Buffer.alloc(1);
+            await fs.read(file, lastByte, 0, 1, size - 1);
+
+            return !['\n', '\r'].includes(lastByte.toString());
+        } finally {
+            await fs.close(file);
+        }
+    }
+
+    public async replaceMultiLineTextInFileAsync(filePath: string, textLines: (string | Buffer)[]): Promise<void> {
+        const content: Buffer = Buffer.concat(textLines.flatMap((x) => [Buffer.from(x as string), Buffer.from(os.EOL)]));
+        // Written to another file first, so that a full disk or a crash cannot leave half a file behind.
+        const temporaryPath: string = path.join(path.dirname(filePath), `dopamine-${randomBytes(8).toString('hex')}.tmp`);
+
+        try {
+            await fs.writeFile(temporaryPath, content, { flag: 'wx' });
+            await fs.rename(temporaryPath, filePath);
+        } catch (e: unknown) {
+            await this.deleteFileIfExistsAsync(temporaryPath);
+            throw e;
+        }
     }
 
     public async clearFileContentsAsync(filePath: string): Promise<void> {

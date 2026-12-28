@@ -41,7 +41,7 @@ export class PlaylistFolderBrowserComponent extends BaseVirtualScrollBrowser imp
         private dialogService: DialogServiceBase,
         private translatorService: TranslatorServiceBase,
         public contextMenuOpener: ContextMenuOpener,
-        private selectionWatcher: SelectionWatcher,
+        private selectionWatcher: SelectionWatcher<PlaylistFolderModel>,
         private desktop: DesktopBase,
         private logger: Logger,
         scrollPositionService: ScrollPositionService,
@@ -50,8 +50,8 @@ export class PlaylistFolderBrowserComponent extends BaseVirtualScrollBrowser imp
         super(scrollPositionService, searchService);
 
         this.selectionWatcher.onSelectAll = (): void => {
-            this.playlistFoldersPersister.setSelectedPlaylistFolders(this.selectionWatcher.selectedItems as PlaylistFolderModel[]);
-            this.playlistService.setActivePlaylistFolder(this.selectionWatcher.selectedItems as PlaylistFolderModel[]);
+            this.playlistFoldersPersister.setSelectedPlaylistFolders(this.selectionWatcher.selectedItems);
+            this.playlistService.setActivePlaylistFolder(this.selectionWatcher.selectedItems);
         };
     }
 
@@ -114,7 +114,12 @@ export class PlaylistFolderBrowserComponent extends BaseVirtualScrollBrowser imp
 
         if (userHasConfirmed) {
             try {
-                this.playlistFolderService.deletePlaylistFolder(playlistFolder);
+                if (!(await this.playlistFolderService.deletePlaylistFolderAsync(playlistFolder))) {
+                    const infoText: string = await this.translatorService.getAsync('playlist-folder-not-empty', {
+                        playlistFolderName: playlistFolder.name,
+                    });
+                    this.dialogService.showInfoDialog(infoText);
+                }
             } catch (e: unknown) {
                 this.logger.error(e, 'Could not delete playlist folder', 'CollectionPlaylistsComponent', 'onDeletePlaylistFolderAsync');
 
@@ -169,8 +174,8 @@ export class PlaylistFolderBrowserComponent extends BaseVirtualScrollBrowser imp
 
     public setSelectedPlaylistFolders(event: MouseEvent, playlistFolderToSelect: PlaylistFolderModel): void {
         this.selectionWatcher.setSelectedItems(event, playlistFolderToSelect);
-        this.playlistFoldersPersister.setSelectedPlaylistFolders(this.selectionWatcher.selectedItems as PlaylistFolderModel[]);
-        this.playlistService.setActivePlaylistFolder(this.selectionWatcher.selectedItems as PlaylistFolderModel[]);
+        this.playlistFoldersPersister.setSelectedPlaylistFolders(this.selectionWatcher.selectedItems);
+        this.playlistService.setActivePlaylistFolder(this.selectionWatcher.selectedItems);
     }
 
     public get hasSelectedPlaylistFolders(): boolean {

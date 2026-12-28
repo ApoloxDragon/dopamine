@@ -1,19 +1,15 @@
-/* eslint-disable @typescript-eslint/ban-ts-comment */
-/* eslint-disable @typescript-eslint/no-unsafe-call */
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/restrict-template-expressions */
-/* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import { ILyricsApi } from './i-lyrics.api';
 import { Injectable } from '@angular/core';
 import { Lyrics } from './lyrics';
 import { HttpClient } from '@angular/common/http';
-import * as cheerio from 'cheerio';
-import { CheerioAPI } from 'cheerio';
 import { StringUtils } from '../../utils/string-utils';
 import { firstValueFrom } from 'rxjs';
 
 @Injectable()
 export class AZLyricsApi implements ILyricsApi {
+    /** The lyrics have no class or id: they are the 15th node of the middle column. */
+    private static readonly lyricsPosition: number = 14;
+
     public constructor(private httpClient: HttpClient) {}
 
     public get sourceName(): string {
@@ -24,21 +20,19 @@ export class AZLyricsApi implements ILyricsApi {
         const url: string = this.buildUrl(artist, title);
         const response: string = await firstValueFrom(this.httpClient.get(url, { responseType: 'text' }));
 
-        const cheerioAPI: CheerioAPI = cheerio.load(response);
+        // The browser's own parser: a document made this way runs no scripts and loads nothing.
+        const page: Document = new DOMParser().parseFromString(response, 'text/html');
+        const lyricsNodes: Node[] = Array.from(
+            page.querySelector('.col-xs-12.col-lg-8.text-center')?.childNodes[AZLyricsApi.lyricsPosition]?.childNodes ?? [],
+        );
 
-        // @ts-ignore
-        const lyricsDiv = cheerioAPI('.col-xs-12.col-lg-8.text-center')[0].children[14].children;
-
-        let lyrics: string = '';
-
-        for (let i: number = 2; i < lyricsDiv.length; i++) {
-            // @ts-ignore
-            const line: string = lyricsDiv[i].data != undefined ? `${lyricsDiv[i].data.substr(1)}\n` : ``;
-
-            lyrics += line;
-        }
-
-        lyrics = lyrics.slice(0, -2);
+        // Text nodes hold the lines, each starting with a line break. The first two nodes are a line break and a comment.
+        const lyrics: string = lyricsNodes
+            .slice(2)
+            .filter((node: Node) => node.nodeType === Node.TEXT_NODE || node.nodeType === Node.COMMENT_NODE)
+            .map((node: Node) => `${(node.nodeValue ?? '').substring(1)}\n`)
+            .join('')
+            .slice(0, -2);
 
         return new Lyrics(this.sourceName, lyrics);
     }

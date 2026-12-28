@@ -1,4 +1,3 @@
-import { SettingsBase } from '../../../../../common/settings/settings.base';
 import { Component, Input, OnDestroy, OnInit, ViewEncapsulation, ViewChild, ElementRef, AfterViewInit } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { Logger } from '../../../../../common/logger';
@@ -26,6 +25,7 @@ import { CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import { TrackServiceBase } from '../../../../../services/track/track.service.base';
 import { ScrollPositionService } from '../../../../../services/scroll-position/scroll-position.service';
 import { SearchServiceBase } from '../../../../../services/search/search.service.base';
+import { SettingsBase } from '../../../../../common/settings/settings.base';
 
 @Component({
     selector: 'app-collection-tracks-table',
@@ -34,7 +34,7 @@ import { SearchServiceBase } from '../../../../../services/search/search.service
     styleUrls: ['./collection-tracks-table.component.scss'],
     providers: [SelectionWatcher],
     encapsulation: ViewEncapsulation.None,
-    standalone: false
+    standalone: false,
 })
 export class CollectionTracksTableComponent extends TrackBrowserBase implements OnInit, AfterViewInit, OnDestroy {
     private static readonly scrollPositionKey: string = 'tracks-table';
@@ -45,9 +45,10 @@ export class CollectionTracksTableComponent extends TrackBrowserBase implements 
 
     public constructor(
         public playbackService: PlaybackService,
-        public selectionWatcher: SelectionWatcher,
+        public selectionWatcher: SelectionWatcher<TrackModel>,
         public addToPlaylistMenu: AddToPlaylistMenu,
         public contextMenuOpener: ContextMenuOpener,
+        public settings: SettingsBase,
         private metadataService: MetadataService,
         private playbackIndicationService: PlaybackIndicationServiceBase,
         private tracksColumnsService: TracksColumnsServiceBase,
@@ -60,7 +61,6 @@ export class CollectionTracksTableComponent extends TrackBrowserBase implements 
         logger: Logger,
         scrollPositionService: ScrollPositionService,
         searchService: SearchServiceBase,
-        public settings: SettingsBase,
     ) {
         super(
             playbackService,

@@ -11,6 +11,8 @@ deleting one song would trash the whole album, editing one song's tags would rew
 **What was implemented (safety only, no new features).** Because this feature is what creates the risk, a minimal guard was added:
 - *Delete*: `CollectionService.deleteTracksAsync` skips CUE tracks entirely (no file deleted, no database row removed), logs a warning and
   returns `false`, so the existing "An error occurred while deleting songs" message is shown. Normal tracks in the same selection are still deleted.
+  The album file as the Folders view shows it (D8) is refused the same way: a file is part of a CUE album when a song in the library has it as
+  `AudioPath`. A sheet that was not indexed yet does not protect its file.
 - *Edit tags*: `DialogService.showEditTracksAsync` shows "Songs from a CUE sheet album cannot be edited..." instead of opening the editor
   when the selection contains a CUE track. New English text key `cue-tracks-cannot-be-edited` (other languages fall back to English).
 - *Rating*: never written to the file of a CUE track (it was only ever written to `.mp3`, now made explicit).
@@ -84,6 +86,9 @@ Tracks that start after the end of the file are dropped, which limits the damage
 
 The Folders view lists files on disk, so a single-file album appears there as one long file. Collection views (albums, artists,
 genres, tracks, playlists) show the CUE tracks. Making the Folders view expand sheets is possible but separate work.
+
+Deleting that long file is refused, because it is the whole album (D1). Accepted for now: a sheet that was not indexed yet does not
+protect its file, so until the next refresh of the collection the file can be deleted like any other.
 
 ## D9. Discord album cover lookup is on by default: `implemented`, needs your review
 
