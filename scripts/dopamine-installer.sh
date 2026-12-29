@@ -7,8 +7,9 @@
 # folder; it can also be used alone, without questions (bash install-from-source.sh --help).
 #
 # What this file does itself:
-#   - runs `sudo apt install` with the finished package, and `sudo apt remove dopamine`, only after you said yes;
-#   - offers to install missing build tools with `sudo apt install`, only after you said yes;
+#   - finds out which system you have (it only reads, and sends nothing anywhere) and recommends a way to install;
+#   - installs or removes the finished package with your system's own tool (sudo apt, dnf, zypper or pacman), only after you said yes;
+#   - installs missing build tools the same way, only after you said yes, and offers to remove exactly those again afterwards;
 #   - writes a log to ~/.cache/dopamine-installer-logs, and makes one temporary folder for the package, which it removes;
 #   - moves Dopamine's settings to the trash, only when you ask for it. It never touches music files.
 #
@@ -35,7 +36,7 @@ fi
 
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$HERE/install-from-source.sh"
-if [ ! -f "$ENGINE" ] || ! grep -q '^INSTALLER_PROTOCOL=1$' "$ENGINE"; then
+if [ ! -f "$ENGINE" ] || ! grep -q '^INSTALLER_PROTOCOL=2$' "$ENGINE"; then
     echo "The file install-from-source.sh must be in the same folder as this one, from the same version:" >&2
     echo "  $HERE" >&2
     echo "Download both files, see docs/INSTALL.md." >&2
@@ -313,16 +314,10 @@ trap on_interrupt INT
 trap 'exit 143' TERM HUP
 
 # ---- what is on this computer ----
-deb_version() { # prints the version of the installed package, or fails
-    local found
-    ! is_mac && command -v dpkg-query >/dev/null 2>&1 || return 1
-    # shellcheck disable=SC2016 # dpkg fills these in, not the shell
-    found="$(dpkg-query -W -f='${Status}|${Version}' dopamine 2>/dev/null)" || return 1
-    case "$found" in 'install ok installed|'*) printf '%s' "${found#*|}" ;; *) return 1 ;; esac
-}
-
-is_admin() { # people in these groups may normally use sudo
-    case " $(id -nG 2>/dev/null) " in *' sudo '*|*' admin '*|*' wheel '*) return 0 ;; *) return 1 ;; esac
+any_installed() { # another Dopamine from this installer, or a package, is still there
+    local kind
+    for kind in deb rpm pacman; do ! installed_package_version "$kind" >/dev/null || return 0; done
+    [ -n "$(installed_copies)$(recorded_appimages)" ]
 }
 
 settings_folder() {
@@ -478,50 +473,109 @@ MESSAGE_TITLE="" MESSAGE=""
 body_message() { local line; ui_begin "$MESSAGE_TITLE"; while IFS= read -r line; do ui_text "$line"; done <<< "$MESSAGE"; ui_put ""; }
 show_message() { ui_menu body_message 0 "OK"; }
 
-# Runs the engine's own checks with ENGINE_ARGS and helps with missing tools. Fails when the installation cannot start.
-MISSING=""
+# Runs the engine's own checks with ENGINE_ARGS. Sets MISSING (tools) and MISSING_PACKAGES (what they come in here, if we know).
+# Fails, after saying why, when the installation cannot start for another reason.
+MISSING="" MISSING_PACKAGES=""
+check_engine() {
+    local output status=0 line
+    MISSING="" MISSING_PACKAGES=""
+    output="$("${BASH:-bash}" "$ENGINE" "${ENGINE_ARGS[@]}" --check 2>&1 < /dev/null)" || status=$?
+    [ "$status" != 0 ] || return 0
+    if [ "$status" = 3 ]; then
+        MISSING="$(printf '%s\n' "$output" | sed -n 's/^MISSING //p' | head -n 1)"
+        # shellcheck disable=SC2086 # names from the engine's own list; anything else is refused by install_tools
+        is_mac || MISSING_PACKAGES="$(packages_of_tools $MISSING)"
+        return 0
+    fi
+    line="$(printf '%s\n' "$output" | sed -n 's/^ERROR: //p' | head -n 1)"
+    MESSAGE_TITLE="This cannot start yet"
+    MESSAGE="$(clean_message "${line:-The check of your computer failed.}")"
+    show_message
+    return 1
+}
 body_missing() {
-    ui_begin "A few free tools are missing"
-    ui_text "To build Dopamine, your computer needs these programs, and they are not installed yet:"
-    ui_put "    $BOLD$MISSING$RESET"
+    ui_begin "Small tools are missing"
+    ui_text "To make this, your computer needs programs that are not installed yet:"
+    ui_put "    $BOLD${MISSING_PACKAGES:-$MISSING}$RESET"
     ui_put ""
-    ui_text "They come from your own system's software store. This command installs them (they stay installed afterwards):"
-    ui_put "    $ACCENT$(tools_command)$RESET"
+    if [ -n "$MISSING_PACKAGES" ]; then
+        ui_text "They come from your own system's software store: $(tools_size). This command installs them:"
+        # shellcheck disable=SC2086 # names from the engine's own list
+        tools_command $MISSING_PACKAGES
+        ui_wrap "$ACCENT" "      " "    " "${TOOLS_CMD[*]}"
+        ui_put ""
+        ui_text "Afterwards I can remove exactly these again, and nothing else."
+    elif is_mac; then
+        ui_text "Open a terminal and run this, then start this installer again:"
+        ui_put "    ${ACCENT}xcode-select --install$RESET"
+    else
+        ui_text "I don't know how to install them on this system. Use its own way to add software, then start this installer again."
+    fi
     ui_put ""
 }
-ready_to_start() {
-    local output status line
+tools_size() { # what was measured on clean systems, so that nobody is surprised by the download
+    case " $MISSING_PACKAGES " in
+        *' rpm-build '*) if [ "$SYS_MANAGER" = zypper ]; then echo "a download of about 60 to 110 MB, because openSUSE adds a compiler to it"; else echo "a download of about 10 to 20 MB"; fi ;;
+        *) echo "a download of a few MB" ;;
+    esac
+}
+get_tools() { # installs MISSING_PACKAGES. The question was asked before
+    # shellcheck disable=SC2086 # names from the engine's own list
+    if in_foreground "Installing the tools that are needed to build Dopamine:" install_tools $MISSING_PACKAGES; then
+        CHANGED=1
+        return 0
+    fi
+    # shellcheck disable=SC2086 # names from the engine's own list
+    tools_command $MISSING_PACKAGES
+    MESSAGE_TITLE="The tools were not installed"
+    MESSAGE="Was the password right? You can also run the command yourself and start again:"$'\n'"${TOOLS_CMD[*]}"
+    if [ "$SYS_MANAGER" = pacman ]; then MESSAGE="$MESSAGE"$'\n'"If it said that files were not found, your system needs its updates first: sudo pacman -Syu"; fi
+    if [ -z "$(missing_tools user)" ]; then MESSAGE="$MESSAGE"$'\n'"Or choose another way to install: \"only for me\" and \"AppImage\" need no tools."; fi
+    show_message
+    return 1
+}
+ready_to_start() { # the checks, and the question about missing tools. Fails when the installation cannot or should not start
     while :; do
-        status=0
-        output="$("${BASH:-bash}" "$ENGINE" "${ENGINE_ARGS[@]}" --check 2>&1 < /dev/null)" || status=$?
-        [ "$status" != 0 ] || return 0
-        if [ "$status" = 3 ]; then
-            MISSING="$(printf '%s\n' "$output" | sed -n 's/^MISSING //p' | head -n 1)"
-            if has_apt; then
-                ui_menu body_missing 0 "Install them now|Asks for your password. Nothing shows while you type it, that is normal." "No, go back"
-                [ "$CHOICE" = 0 ] || return 1
-                CHANGED=1
-                in_foreground sudo apt install -y git curl tar xz-utils && continue
-                MESSAGE_TITLE="The tools were not installed" MESSAGE="Without them Dopamine cannot be built. Was the password right? You can also run the command yourself and start again:"$'\n'"$(tools_command)"
-                show_message
-            else
-                ui_menu body_missing 0 "OK|Run the command in a terminal, then start this installer again."
-            fi
-            return 1
-        fi
-        line="$(printf '%s\n' "$output" | sed -n 's/^ERROR: //p' | head -n 1)"
-        MESSAGE_TITLE="This cannot start yet"
-        MESSAGE="$(clean_message "${line:-The check of your computer failed.}")"
-        show_message
-        return 1
+        check_engine || return 1
+        [ -n "$MISSING" ] || return 0
+        if [ -z "$MISSING_PACKAGES" ]; then ui_menu body_missing 0 "OK"; return 1; fi
+        ui_menu body_missing 0 "Install them now|Asks for your password. Nothing shows while you type it, that is normal." "No, go back"
+        [ "$CHOICE" = 0 ] && get_tools || return 1
     done
+}
+
+KEPT_TOOLS=""
+body_remove_tools() {
+    ui_begin "Remove the build tools again?"
+    ui_text "To build Dopamine, this installer added these to your system. Dopamine does not need them to run:"
+    ui_put "    $BOLD$KEPT_TOOLS$RESET"
+    ui_put ""
+    ui_text "Only these are removed, with what came along with them. Nothing that was there before, and nothing that another program uses."
+    ui_put ""
+}
+offer_tool_removal() {
+    KEPT_TOOLS="$(recorded_tools | tr '\n' ' ')"
+    KEPT_TOOLS="${KEPT_TOOLS% }"
+    [ -n "$KEPT_TOOLS" ] || return 0
+    ui_menu body_remove_tools 0 "Yes, remove them|Asks for your password." "No, keep them|They are yours then, I will not ask again." "Not now|I will ask again next time. Good if you want to try the installation once more."
+    case "$CHOICE" in
+        0)
+            CHANGED=1
+            if ! in_foreground "Removing the build tools:" remove_recorded_tools; then
+                MESSAGE_TITLE="The tools are still there" MESSAGE="They were not removed. That does no harm. You can try again the next time you start this installer, or remove them yourself: $KEPT_TOOLS"
+                show_message
+            fi
+            ;;
+        1) forget_tools ;;
+    esac
 }
 clean_message() { printf '%s' "$1" | LC_ALL=C tr -d '\000-\037\177'; }
 
-in_foreground() { # runs a command on the normal screen, for the password question
+in_foreground() { # in_foreground TEXT COMMAND...: runs a command on the normal screen, for the password question
     local status=0
     ui_off
-    printf '\n%s\n\n' "This runs now:  $*"
+    printf '\n%s\n\n' "$1"
+    shift
     STATE=busy INTERRUPTED=0
     "$@" || status=$?
     STATE=menu
@@ -530,46 +584,54 @@ in_foreground() { # runs a command on the normal screen, for the password questi
     return "$status"
 }
 
-SOURCE_REF="$STABLE_REF" SOURCE_REPO="$OFFICIAL_REPO" INSTALL_KIND="" PREFIX="" OUTPUT="" NO_SANDBOX=0
+SOURCE_REF="$STABLE_REF" SOURCE_REPO="$OFFICIAL_REPO" INSTALL_KIND="" PACKAGE_KIND="" PREFIX="" OUTPUT="" NO_SANDBOX=0
 
-prepare_args() { # ENGINE_ARGS for the choices. A .deb is built first and installed by this script, so that the password question is visible
+prepare_args() { # ENGINE_ARGS for the choices. A package is built first and installed by this script, so that the password question is visible
     ENGINE_ARGS=(--repo "$SOURCE_REPO" --ref "$SOURCE_REF")
     MAX_STEP="$STEP_COUNT"
     case "$INSTALL_KIND" in
-        deb)
+        deb|rpm|pacman)
             [ -n "$PACKAGE_DIR" ] || PACKAGE_DIR="$(make_own_folder dopamine-package)" || die "could not make a folder in $(cache_home)"
-            ENGINE_ARGS=("${ENGINE_ARGS[@]}" --mode files --output "$PACKAGE_DIR")
+            ENGINE_ARGS=("${ENGINE_ARGS[@]}" --mode files --package "$INSTALL_KIND" --output "$PACKAGE_DIR")
             MAX_STEP=$((STEP_COUNT + 1))
             ;;
-        files) ENGINE_ARGS=("${ENGINE_ARGS[@]}" --mode files --output "$OUTPUT") ;;
+        files)
+            ENGINE_ARGS=("${ENGINE_ARGS[@]}" --mode files --output "$OUTPUT")
+            is_mac || ENGINE_ARGS=("${ENGINE_ARGS[@]}" --package "$PACKAGE_KIND")
+            ;;
+        appimage) ENGINE_ARGS=("${ENGINE_ARGS[@]}" --mode appimage --output "$OUTPUT") ;;
         user)
             ENGINE_ARGS=("${ENGINE_ARGS[@]}" --mode user --prefix "$PREFIX")
             [ "$NO_SANDBOX" = 0 ] || ENGINE_ARGS=("${ENGINE_ARGS[@]}" --allow-no-sandbox)
             ;;
     esac
+    [ -z "$ASSUME_FAMILY" ] || ENGINE_ARGS=("${ENGINE_ARGS[@]}" --assume-distro "$ASSUME_FAMILY")
     [ "$KEEP" = 0 ] || ENGINE_ARGS=("${ENGINE_ARGS[@]}" --keep)
     ENGINE_ARGS=("${ENGINE_ARGS[@]}" --yes)
 }
 
-package_file() { local file; for file in "$PACKAGE_DIR"/*.deb; do if [ -f "$file" ]; then printf '%s' "$file"; return 0; fi; done; return 1; }
+package_file() { local file; for file in "$PACKAGE_DIR"/*."$INSTALL_KIND"; do if [ -f "$file" ]; then printf '%s' "$file"; return 0; fi; done; return 1; }
 
-body_deb_failed() {
+body_package_failed() {
     ui_begin "Almost there"
     ui_text "Dopamine was built, but it is not installed: the last step did not work or was stopped. Maybe the password was not right, or another program was installing something."
+    if [ "$SYS_MANAGER" = pacman ]; then ui_text "If it said that files were not found, your system needs its updates first. In another window: sudo pacman -Syu"; fi
     ui_put ""
 }
 
-install_deb() { # returns 0 only when the package is really installed
+install_package() { # returns 0 only when the package is really installed
     local file kept
     file="$(package_file)" || return 1
     while :; do
-        if in_foreground sudo apt install -y --reinstall --allow-downgrades "$file" && deb_version >/dev/null; then
+        package_install_command "$INSTALL_KIND" "$file"
+        if in_foreground "Installing the package. It is not signed, because you built it yourself just now; your system may mention that."$'\n'"This runs now:  ${PACKAGE_CMD[*]}" run_package_command &&
+            installed_package_version "$INSTALL_KIND" >/dev/null; then
             CHANGED=1
             return 0
         fi
         CHOICE=-1
         while [ "$CHOICE" = -1 ]; do # Esc does not throw away what took minutes to build
-            ui_menu body_deb_failed 0 "Try again" "Keep the finished package|Puts it in your home folder, so that you can install it later." "Stop, and remove the package"
+            ui_menu body_package_failed 0 "Try again" "Keep the finished package|Puts it in your home folder, so that you can install it later." "Stop, and remove the package"
         done
         case "$CHOICE" in
             0) ;;
@@ -577,7 +639,8 @@ install_deb() { # returns 0 only when the package is really installed
                 kept="$(copy_package "$file" "$HOME")" || { MESSAGE_TITLE="That did not work" MESSAGE="The package could not be copied to your home folder."; show_message; continue; }
                 kept="${kept#== copied to }"
                 CHANGED=1
-                FAREWELL="Dopamine is not installed yet. The package is here: $kept"$'\n'"Install it with:  sudo apt install $(printf '%q' "$kept")"
+                package_install_command "$INSTALL_KIND" "$kept"
+                FAREWELL="Dopamine is not installed yet. The package is here: $kept"$'\n'"Install it with:  $(printf '%q ' "${PACKAGE_CMD[@]}")"
                 MESSAGE_TITLE="The package is kept" MESSAGE="$FAREWELL"
                 show_message
                 return 1
@@ -597,17 +660,18 @@ body_done() {
 DONE_TITLE=""
 
 start_installation() { # everything after the last question
-    local work
+    local work libraries
     TITLE="Building Dopamine"
     run_engine
     if [ "$BUILD_STATUS" != 0 ]; then
         show_failed
         remove_package_folder
+        offer_tool_removal
         return 0
     fi
     case "$INSTALL_KIND" in
-        deb)
-            if ! install_deb; then remove_package_folder; return 0; fi
+        deb|rpm|pacman)
+            if ! install_package; then remove_package_folder; offer_tool_removal; return 0; fi
             remove_package_folder
             DONE_TITLE="Dopamine is installed"
             DONE_TEXT="Open the menu with all your apps and look for Dopamine. (If it is not there yet, log out and in again.)"
@@ -624,12 +688,24 @@ start_installation() { # everything after the last question
                 fi
             fi
             ;;
+        appimage)
+            CHANGED=1
+            DONE_TITLE="Dopamine is ready"
+            DONE_TEXT="It is one file. Open it with a double-click in your file manager:"$'\n'"$OUTPUT/$APPIMAGE_NAME"$'\n'"You can move it somewhere else, but then this installer cannot find it any more: to remove it, just delete the file."
+            ;;
         files)
             CHANGED=1
             DONE_TITLE="The package is ready"
             DONE_TEXT="It is not installed, as you wanted. You find it here:"$'\n'"$(sed -n 's/^== copied to //p' "$LOG" | tail -n 1)"
             ;;
     esac
+    libraries="$(sed -n 's/^MISSING_LIBRARIES //p' "$LOG" | head -n 1)"
+    if [ -n "$libraries" ]; then
+        DONE_TEXT="$DONE_TEXT"$'\n'"Careful: your system lacks something that Dopamine needs to start: $(clean_message "$libraries"). A normal package would bring it along; otherwise add it with your system's own tool."
+    fi
+    if grep -aq '^MISSING_FUSE$' "$LOG"; then
+        DONE_TEXT="$DONE_TEXT"$'\n'"Careful: AppImages need the small package fuse3, and your system does not have it. Add it with your system's own tool."
+    fi
     if [ "$INSTALL_KIND" != files ]; then
         DONE_TEXT="$DONE_TEXT"$'\n'"To remove it one day: start this installer again and choose \"Uninstall Dopamine\"."
     fi
@@ -640,57 +716,218 @@ start_installation() { # everything after the last question
         DONE_TEXT="$DONE_TEXT"$'\n'"The build files were removed. The log is in $LOG"
     fi
     FAREWELL="$DONE_TITLE."$'\n'"$DONE_TEXT"
+    offer_tool_removal
     ui_menu body_done 0 "Finish" "Back to the start"
     [ "$CHOICE" != 0 ] || exit 0
 }
 
-# ---- easy ----
-body_easy() {
-    ui_begin "Install Dopamine"
-    ui_text "This is what happens when you say yes:"
-    ui_item "Your computer builds Dopamine itself, from its open source code."
-    ui_item "That takes about 5 to 15 minutes and downloads about 500 MB."
-    if [ "$INSTALL_KIND" = deb ]; then
-        ui_item "At the end it asks for your password once, to install the app."
-    else
-        ui_item "It is installed only for you. No password needed."
-    fi
-    ui_item "Afterwards all the build files are removed again."
-    ui_item "Your music is never touched."
-    if [ -n "$(installed_copies)" ] || deb_version >/dev/null; then
-        ui_item "The Dopamine you have now is replaced. Your settings and collection stay."
-    fi
-    ui_put ""
-    if is_mac; then ui_note "On a Mac this is still an experiment: nobody has tried it yet."; ui_put ""; fi
-    if [ "$INSTALL_KIND" = user ] && sandbox_needs_package; then
-        ui_note "Your system may refuse to start Dopamine when it is installed only for you. Ask somebody with an administrator account to run this installer, if you can."
-        ui_put ""
-    fi
+# ---- the ways to install ----
+package_words() { # "a normal Fedora package (rpm)"
+    local name=""
+    case "$OS_ID" in fedora) name="Fedora " ;; debian) name="Debian " ;; ubuntu) name="Ubuntu " ;; linuxmint) name="Mint " ;; arch) name="Arch " ;; opensuse*) name="openSUSE " ;; esac
+    [ -z "$ASSUME_FAMILY" ] || name=""
+    echo "a normal ${name}package ($1)"
 }
 
-flow_easy() {
-    SOURCE_REF="$STABLE_REF" SOURCE_REPO="$OFFICIAL_REPO" PREFIX="$(default_prefix)" OUTPUT="" NO_SANDBOX=0 KEEP=0
-    if has_apt && is_admin; then INSTALL_KIND=deb; else INSTALL_KIND=user; fi
-    prepare_args
-    if ready_to_start; then
-        ui_menu body_easy 0 "Yes, install Dopamine" "No, go back"
-        if [ "$CHOICE" = 0 ]; then start_installation; fi
+WAY_KINDS=() WAY_OPTIONS=()
+add_way() { WAY_KINDS=(${WAY_KINDS[@]+"${WAY_KINDS[@]}"} "$1") WAY_OPTIONS=(${WAY_OPTIONS[@]+"${WAY_OPTIONS[@]}"} "$2"); }
+list_ways() { # every way that works on this system, the recommended one first
+    local kind own="" hint
+    WAY_KINDS=() WAY_OPTIONS=()
+    for kind in deb rpm pacman; do ! is_way "$kind" || own="$kind"; done
+    if [ -n "$own" ]; then add_way "$own" "For everyone on this computer ($own package)|Your system knows about it and can remove it cleanly, like your other programs. Asks for your password."; fi
+    if is_mac; then hint="Goes into the Applications folder of your home folder. No password needed."
+    elif sandbox_needs_package; then hint="No password, nothing changes in the system. But your system may refuse to start it (sandbox)."
+    else hint="No password, nothing changes in the system. It gets a menu entry."; fi
+    if [ "$BEST" = user ] && [ -n "$own" ]; then WAY_KINDS=(user "$own") WAY_OPTIONS=("Only for me, in a folder|$hint" "${WAY_OPTIONS[0]}"); else add_way user "Only for me, in a folder|$hint"; fi
+    if is_way appimage; then
+        hint="One file that you can keep anywhere and start with a double-click. No password, no menu entry."
+        ! sandbox_needs_package || hint="$hint On your system it runs without its sandbox: less safe."
+        add_way appimage "AppImage, one single file|$hint"
     fi
+    add_way files "Only build a package and keep it|Installs nothing."
+}
+
+body_family() {
+    ui_begin "Treat my system as ..."
+    ui_text "I found: $(system_line)."
+    ui_put ""
+    ui_note "Only for people who know their system. With the wrong choice the package may not install, or ask for other packages that do not fit. It is built and installed with the tool named here, and that tool must exist."
+    ui_put ""
+}
+choose_family() {
+    local families=("" debian fedora suse arch other)
+    ui_menu body_family 0 "What the installer found" "Debian, Ubuntu and relatives (deb, apt)" "Fedora, RHEL and relatives (rpm, dnf)" "openSUSE and SUSE (rpm, zypper)" \
+        "Arch and relatives (pacman)" "Something else (no package)"
+    [ "$CHOICE" -ge 0 ] || return 0
+    ASSUME_FAMILY="${families[$CHOICE]}"
+    detect_system
+}
+
+body_package_kind() { ui_begin "Which kind of package?"; ui_text "Each kind needs a tool to make it. If that is missing, I ask before installing it."; ui_put ""; }
+choose_package_kind() { # sets PACKAGE_KIND, the one of this system first
+    local own kinds=() options=() kind
+    own="$(package_of_family "$SYS_FAMILY")"
+    for kind in $own appimage deb rpm pacman; do
+        case " ${kinds[*]+"${kinds[*]}"} " in *" $kind "*) continue ;; esac
+        kinds=(${kinds[@]+"${kinds[@]}"} "$kind")
+        case "$kind" in
+            deb) options=(${options[@]+"${options[@]}"} "deb|Debian, Ubuntu, Mint and relatives") ;;
+            rpm) options=(${options[@]+"${options[@]}"} "rpm|Fedora, RHEL, openSUSE and relatives") ;;
+            pacman) options=(${options[@]+"${options[@]}"} "pacman|Arch, Manjaro and relatives") ;;
+            appimage) options=(${options[@]+"${options[@]}"} "AppImage|One file for nearly every Linux") ;;
+        esac
+    done
+    ui_menu body_package_kind 0 "${options[@]}"
+    [ "$CHOICE" -ge 0 ] || return 1
+    PACKAGE_KIND="${kinds[$CHOICE]}"
+}
+
+# choose_way BODY EXPERT: asks for INSTALL_KIND. EXPERT=1 also offers to correct what was found. Fails when the user goes back
+choose_way() {
+    local last
+    while :; do
+        list_ways
+        last=("Go back")
+        [ "$2" = 0 ] || last=("I know better: treat my system as ...|For systems that were not recognised, or wrongly.")
+        is_mac && [ "$2" = 1 ] && last=()
+        ui_menu "$1" 0 "${WAY_OPTIONS[@]}" ${last[@]+"${last[@]}"}
+        [ "$CHOICE" -ge 0 ] || return 1
+        if [ "$CHOICE" -ge "${#WAY_KINDS[@]}" ]; then
+            [ "$2" = 1 ] || return 1
+            choose_family
+            continue
+        fi
+        INSTALL_KIND="${WAY_KINDS[$CHOICE]}"
+        case "$INSTALL_KIND" in
+            files)
+                OUTPUT="$HOME/dopamine-package"
+                is_mac || choose_package_kind || continue
+                ;;
+            appimage) OUTPUT="$(default_appimage_folder)" ;;
+        esac
+        return 0
+    done
+}
+
+body_problem() {
+    ui_begin "Sorry, Dopamine cannot run here"
+    ui_text "I found: $(system_line)."
+    ui_put ""
+    ui_text "$(system_problem)"
+    ui_put ""
+    ui_text "Nothing was changed."
+    ui_put ""
+}
+body_report() {
+    local line
+    ui_begin "Tell us about your system"
+    ui_text "These lines help us to support it. Nothing is sent: if you like, copy them into a new report on this page:"
+    ui_put "    $ISSUES/new"
+    ui_put ""
+    while IFS= read -r line; do ui_put "    $(clean_line "$line")"; done <<< "$(system_report)"
+    ui_put ""
+}
+# False when Dopamine cannot run on this system at all, after saying so.
+system_is_possible() {
+    detect_system
+    [ -n "$SYS_PROBLEM" ] || return 0
+    ui_menu body_problem 0 "Go back" "Show what was found|For a report, if you think this is wrong."
+    if [ "$CHOICE" = 1 ]; then ui_menu body_report 0 "Go back"; fi
+    return 1
+}
+
+# ---- easy ----
+put_notes() { # special places
+    case " $SYS_NOTES " in *' wsl '*) ui_note "This is Linux inside Windows. The normal Windows installer from the releases page is the better choice there." ;; esac
+    case " $SYS_NOTES " in *' container '*) ui_note "This looks like a container: Dopamine would be installed inside it, not on the computer itself." ;; esac
+}
+body_easy() {
+    local best with_tools=""
+    ui_begin "Install Dopamine"
+    ui_text "I found: $(system_line)."
+    [ "$SYS_KNOWN" = yes ] || ui_text "I don't know this system, so I chose what works nearly everywhere."
+    if [ -n "$MISSING_PACKAGES" ]; then with_tools=" It needs tools (${MISSING_PACKAGES// /, }: $(tools_size)), which I can remove afterwards."; fi
+    best="Best for you:"
+    [ "$INSTALL_KIND" = "$BEST" ] || best="Your choice:"
+    case "$INSTALL_KIND" in
+        deb|rpm|pacman)
+            if [ -n "$with_tools" ]; then with_tools="$with_tools It asks for your password at the start and at the end."; else with_tools=" It asks for your password once, at the end."; fi
+            ui_text "$best $(package_words "$INSTALL_KIND").$with_tools"
+            ;;
+        user)
+            ui_text "$best a copy only for you, in your home folder. No password needed.$with_tools"
+            if [ "$SYS_FIXED" = 1 ]; then ui_text "(Your system replaces itself when it updates, so packages would not last.)"; fi
+            ;;
+        appimage) ui_text "$best one single file, in $OUTPUT. No password needed.$with_tools" ;;
+        files) ui_text "$best a finished package ($PACKAGE_KIND) in $OUTPUT. It is not installed.$with_tools" ;;
+    esac
+    ui_put ""
+    ui_item "Your computer builds Dopamine itself, from its open source code."
+    ui_item "That takes about 5 to 15 minutes and downloads about 500 MB."
+    ui_item "Afterwards all the build files are removed. Your music is never touched."
+    if installed_the_same_way; then ui_item "The Dopamine you have now is replaced. Your settings and collection stay."
+    elif any_installed; then ui_item "The Dopamine you have now stays as well. You can remove it with \"Uninstall\"."; fi
+    ui_put ""
+    put_notes
+    if is_mac; then ui_note "On a Mac this is still an experiment: nobody has tried it yet."
+    elif [ "$SYS_ARCH" = arm64 ]; then ui_note "On ARM computers this is still an experiment: nobody has tried it yet."; fi
+    if [ "$INSTALL_KIND" = user ] && sandbox_needs_package; then
+        ui_note "Your system may refuse to start Dopamine when it is installed only for you. Ask somebody with an administrator account to run this installer, if you can."
+    fi
+}
+installed_the_same_way() {
+    case "$INSTALL_KIND" in
+        deb|rpm|pacman) installed_package_version "$INSTALL_KIND" >/dev/null ;;
+        user) is_installed_copy "$PREFIX" ;;
+        appimage) is_our_appimage "$OUTPUT/$APPIMAGE_NAME" ;;
+        *) return 1 ;;
+    esac
+}
+body_other_ways() { ui_begin "Other ways to install"; ui_text "I found: $(system_line). These all work here:"; ui_put ""; }
+
+flow_easy() {
+    local options
+    ASSUME_FAMILY="" SOURCE_REF="$STABLE_REF" SOURCE_REPO="$OFFICIAL_REPO" PREFIX="$(default_prefix)" OUTPUT="" NO_SANDBOX=0 KEEP=0
+    system_is_possible || return 0
+    INSTALL_KIND="$BEST"
+    while :; do
+        prepare_args
+        check_engine || break
+        if [ -n "$MISSING" ] && [ -z "$MISSING_PACKAGES" ]; then ui_menu body_missing 0 "OK"; break; fi
+        options=("Yes, go ahead" "Show me other ways" "No, go back")
+        [ "$SYS_KNOWN" = yes ] || options=("${options[@]}" "Help to get this system supported")
+        ui_menu body_easy 0 "${options[@]}"
+        case "$CHOICE" in
+            0)
+                if [ -n "$MISSING_PACKAGES" ]; then
+                    get_tools || continue
+                    check_engine || break
+                    [ -z "$MISSING" ] || continue
+                fi
+                start_installation
+                break
+                ;;
+            1) remove_package_folder; choose_way body_other_ways 0 || true ;;
+            3) ui_menu body_report 0 "Go back" ;;
+            *) break ;;
+        esac
+    done
     remove_package_folder
 }
 
 # ---- advanced ----
 body_version() { ui_begin "Advanced 1/5: which version?"; ui_text "The name of a branch or tag in the source."; ui_put ""; }
 body_source() { ui_begin "Advanced 2/5: where does the source come from?"; ui_text "The build runs code from there with your rights, so only use a source you trust."; ui_put ""; }
-body_kind() { ui_begin "Advanced 3/5: how to install it?"; }
+body_kind() { ui_begin "Advanced 3/5: how to install it?"; ui_text "I found: $(system_line).$([ -z "$ASSUME_FAMILY" ] || echo " Treated as: $ASSUME_FAMILY, as you wanted.")"; put_notes; ui_put ""; }
 body_prefix() { ui_begin "Advanced 4/5: install folder"; ui_text "A folder that does not exist yet, or where this installer put Dopamine before."; ui_put ""; }
-body_output() { ui_begin "Advanced 4/5: where to put the package?"; }
+body_output() { ui_begin "Advanced 4/5: which folder should it go into?"; }
 body_sandbox() {
     ui_begin "Advanced 4/5: Chromium's sandbox"
     ui_text "The sandbox limits the damage when a harmful file or web answer attacks the app. Without it, such an attack could do everything you can do on this computer."
     ui_put ""
     if sandbox_needs_package; then
-        ui_note "Your system only allows the sandbox to apps installed as a package, so with it Dopamine may refuse to start from your own folder. The .deb does not have this problem."
+        ui_note "Your system only allows the sandbox to apps installed as a package, so with it Dopamine may refuse to start from your own folder. The package does not have this problem."
     else
         ui_text "Your system seems to allow it, so there should be no reason to switch it off."
     fi
@@ -701,17 +938,20 @@ body_review() {
     ui_begin "Check before it starts"
     ui_text "This command does the work. You can copy it and run it yourself:"
     put_command "bash $(printf '%q' "$ENGINE")" "${ENGINE_ARGS[@]}"
-    if [ "$INSTALL_KIND" = deb ]; then
-        ui_put ""
-        ui_text "Then this installs the package from that temporary folder (asks for your password):"
-        ui_put "    ${ACCENT}sudo apt install -y --reinstall --allow-downgrades <the .deb>$RESET"
-    fi
+    case "$INSTALL_KIND" in
+        deb|rpm|pacman)
+            package_install_command "$INSTALL_KIND" "<the package>"
+            ui_put ""
+            ui_text "Then this installs the package (asks for your password). It is not signed, because you build it yourself:"
+            ui_put "    $ACCENT${PACKAGE_CMD[*]}$RESET"
+            ;;
+    esac
     ui_put ""
 }
 
 flow_advanced() {
-    local kinds first
-    SOURCE_REF="$STABLE_REF" SOURCE_REPO="$OFFICIAL_REPO" PREFIX="$(default_prefix)" OUTPUT="$HOME/dopamine-package" NO_SANDBOX=0 KEEP=0
+    ASSUME_FAMILY="" SOURCE_REF="$STABLE_REF" SOURCE_REPO="$OFFICIAL_REPO" PREFIX="$(default_prefix)" OUTPUT="" NO_SANDBOX=0 KEEP=0
+    system_is_possible || return 0
 
     ui_menu body_version 0 "Stable (apolox-master)|The released version. Take this one if you are not sure." \
         "Newest development (apolox-dev)|What is being worked on now. Can have rough edges." "Another branch or tag|You type its name."
@@ -729,21 +969,13 @@ flow_advanced() {
         *) return 0 ;;
     esac
 
-    if has_apt; then
-        kinds=(deb user files)
-        ui_menu body_kind 0 "For everyone on this computer (.deb package)|Best choice here: your system knows about it, and the sandbox works. Asks for your password at the end." \
-            "Only for me, in a folder|No password needed." "Only build the package|Installs nothing."
-    else
-        kinds=(user files)
-        first="Your system has no apt, so this is the way to go. No password needed."
-        ! is_mac || first="Goes into the Applications folder of your home folder. No password needed."
-        ui_menu body_kind 0 "Only for me, in a folder|$first" "Only build the package|Installs nothing."
-    fi
-    [ "$CHOICE" -ge 0 ] || return 0
-    INSTALL_KIND="${kinds[$CHOICE]}"
+    choose_way body_kind 1 || return 0
 
     if [ "$INSTALL_KIND" = files ]; then
         ui_ask body_output "$OUTPUT" check_output
+        OUTPUT="$(strip_slashes "$ANSWER")"
+    elif [ "$INSTALL_KIND" = appimage ]; then
+        ui_ask body_output "$OUTPUT" check_appimage_folder
         OUTPUT="$(strip_slashes "$ANSWER")"
     elif [ "$INSTALL_KIND" = user ]; then
         ui_ask body_prefix "$PREFIX" check_new_prefix
@@ -762,9 +994,19 @@ flow_advanced() {
     prepare_args
     if ready_to_start; then
         ui_menu body_review 0 "Start" "Cancel, go back to the start"
-        if [ "$CHOICE" = 0 ]; then start_installation; fi
+        if [ "$CHOICE" = 0 ]; then start_installation; else offer_tool_removal; fi
     fi
     remove_package_folder
+}
+
+check_appimage_folder() {
+    local file
+    check_output "$1" || return 1
+    file="$(strip_slashes "$1")/$APPIMAGE_NAME"
+    if { [ -e "$file" ] || [ -L "$file" ]; } && ! is_our_appimage "$file"; then
+        echo "There is already a $APPIMAGE_NAME in that folder that is not from this installer. Choose another folder."
+        return 1
+    fi
 }
 
 check_new_prefix() {
@@ -778,7 +1020,7 @@ check_new_prefix() {
 }
 
 # ---- uninstall ----
-FOUND_DEB="" UNINSTALL_WHAT=""
+UNINSTALL_WHAT=""
 body_uninstall() {
     ui_begin "Uninstall Dopamine"
     ui_text "What do you want to remove? Your settings, your collection and your music stay."
@@ -819,7 +1061,7 @@ offer_settings() {
     local folder moved=0
     is_settings_folder || return 0
     # Another copy still uses them.
-    if [ -n "$(installed_copies)" ] || deb_version >/dev/null; then return 0; fi
+    if any_installed; then return 0; fi
     ui_menu body_settings 0 "No, keep them (recommended)" "Yes, move them to the trash"
     [ "$CHOICE" = 1 ] || { FAREWELL="$FAREWELL"$'\n'"Your settings and collection are still in $(settings_folder)"; return 0; }
     wait_until_closed || return 0
@@ -842,19 +1084,27 @@ offer_settings() {
 }
 
 flow_uninstall() {
-    local copies=() copy options=() kinds=() what output status
-    while IFS= read -r copy; do [ -z "$copy" ] || copies=(${copies[@]+"${copies[@]}"} "$copy"); done <<< "$(installed_copies)"
-    if FOUND_DEB="$(deb_version)"; then
-        options=("The package on this computer, version ${FOUND_DEB//|/ }|Asks for your password.")
-        kinds=(deb)
-    fi
-    for copy in ${copies[@]+"${copies[@]}"}; do
-        options=(${options[@]+"${options[@]}"} "The copy only for me|In $copy")
-        kinds=(${kinds[@]+"${kinds[@]}"} "$copy")
+    # An entry of kinds is package:deb, appimage:PATH or copy:PATH
+    local options=() kinds=() kind found path what output="" status=0
+    detect_system
+    for kind in deb rpm pacman; do
+        found="$(installed_package_version "$kind")" || continue
+        options=(${options[@]+"${options[@]}"} "The $kind package on this computer, version $found|Asks for your password.")
+        kinds=(${kinds[@]+"${kinds[@]}"} "package:$kind")
     done
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        options=(${options[@]+"${options[@]}"} "The copy only for me|In $path")
+        kinds=(${kinds[@]+"${kinds[@]}"} "copy:$path")
+    done <<< "$(installed_copies)"
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        options=(${options[@]+"${options[@]}"} "The AppImage|$path")
+        kinds=(${kinds[@]+"${kinds[@]}"} "appimage:$path")
+    done <<< "$(recorded_appimages)"
     if [ "${#options[@]}" = 0 ]; then
         MESSAGE_TITLE="Nothing to uninstall"
-        MESSAGE="No Dopamine was found that came as a .deb package or from this installer. If you got it as a Snap, a Flatpak or an AppImage, remove it where you got it."
+        MESSAGE="No Dopamine was found that came as a package or from this installer. An AppImage that you moved or downloaded: just delete the file. A Snap or a Flatpak: remove it where you got it."
         show_message
         return 0
     fi
@@ -864,20 +1114,27 @@ flow_uninstall() {
         [ "$CHOICE" -ge 0 ] && [ "$CHOICE" -lt "${#options[@]}" ] || return 0
         what="$CHOICE"
     fi
-    if [ "${kinds[$what]}" = deb ]; then UNINSTALL_WHAT="Dopamine $FOUND_DEB (package, asks for your password)"; else UNINSTALL_WHAT="${kinds[$what]}"; fi
+    kind="${kinds[$what]%%:*}" path="${kinds[$what]#*:}"
+    if [ "$kind" = package ]; then UNINSTALL_WHAT="Dopamine $(installed_package_version "$path") ($path package, asks for your password)"; else UNINSTALL_WHAT="$path"; fi
     ui_menu body_uninstall_sure 1 "Yes, remove it" "No, go back"
     [ "$CHOICE" = 0 ] || return 0
     wait_until_closed || return 0
 
-    status=0
-    if [ "${kinds[$what]}" = deb ]; then
-        in_foreground sudo apt remove -y dopamine || status=$?
-        ! deb_version >/dev/null || status=1
-        output=""
-    else
-        output="$("${BASH:-bash}" "$ENGINE" --uninstall --prefix "${kinds[$what]}" --yes 2>&1 < /dev/null)" || status=$?
-        ! is_installed_copy "${kinds[$what]}" || status=1
-    fi
+    case "$kind" in
+        package)
+            package_remove_command "$path"
+            in_foreground "This runs now:  ${PACKAGE_CMD[*]}" run_package_command || status=$?
+            ! installed_package_version "$path" >/dev/null || status=1
+            ;;
+        copy)
+            output="$("${BASH:-bash}" "$ENGINE" --uninstall --prefix "$path" --yes 2>&1 < /dev/null)" || status=$?
+            ! is_installed_copy "$path" || status=1
+            ;;
+        appimage)
+            output="$("${BASH:-bash}" "$ENGINE" --uninstall --mode appimage --output "$(dirname -- "$path")" --yes 2>&1 < /dev/null)" || status=$?
+            [ ! -e "$path" ] || status=1
+            ;;
+    esac
     if [ "$status" != 0 ]; then
         MESSAGE_TITLE="Dopamine was not removed"
         MESSAGE="Something went wrong. $(clean_message "$(printf '%s\n' "$output" | tail -n 1)")"
@@ -886,8 +1143,8 @@ flow_uninstall() {
     fi
     CHANGED=1
     FAREWELL="Dopamine was removed. Your music was not touched."
-    if [ "${kinds[$what]}" != deb ] && [ -d "${kinds[$what]}" ]; then
-        FAREWELL="$FAREWELL"$'\n'"There are other files in ${kinds[$what]} that this installer did not put there. They were left alone."
+    if [ "$kind" = copy ] && [ -d "$path" ]; then
+        FAREWELL="$FAREWELL"$'\n'"There are other files in $path that this installer did not put there. They were left alone."
     fi
     MESSAGE_TITLE="Dopamine is removed" MESSAGE="$FAREWELL"
     show_message
@@ -915,8 +1172,10 @@ body_main() {
 main_menu() {
     local current=0
     ui_on
+    detect_system
+    offer_tool_removal # left from an earlier time, for example after a power cut
     while :; do
-        ui_menu body_main "$current" "Install Dopamine (easy)|For everyone. One question, the rest goes by itself." \
+        ui_menu body_main "$current" "Install Dopamine (easy)|For everyone. It recommends the best way for your system." \
             "Install Dopamine (advanced)|You choose the version, the source and the folder." \
             "Uninstall Dopamine" "What does this do? (read first)" "Quit"
         [ "$CHOICE" -lt 0 ] || current="$CHOICE"

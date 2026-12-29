@@ -1,0 +1,93 @@
+#!/bin/sh
+# Pretends to be sudo, dnf, rpm, zypper, pacman, apt, apt-get, dpkg, dpkg-query, ldconfig, rpmbuild or bsdtar, for installer.test.sh.
+# The installed packages are empty files in $HOME/packages, two of them add a program to $HOME/programs; needs.NAME in $HOME/repository lists what NAME brings along.
+# Every sudo call is written to $HOME/sudo-calls. $HOME/sudo-fails makes sudo refuse, $HOME/manager-hangs makes installing wait.
+me="${0##*/}" db="$HOME/packages" repo="$HOME/repository" programs="$HOME/programs"
+mkdir -p "$db" "$programs"
+all="$*"
+names() { # the arguments that are packages
+    for word in $all; do case "$word" in -*|*/*|install|reinstall|remove) ;; *) echo "$word" ;; esac; done
+}
+add() {
+    [ ! -f "$HOME/manager-hangs" ] || sleep 30
+    [ ! -f "$HOME/manager-fails" ] || exit 100
+    for name in $(names); do
+        [ -f "$db/$name" ] && continue
+        : > "$db/$name"
+        case "$name" in rpm-build) ln -sf "$0" "$programs/rpmbuild" ;; binutils) ln -sf "$0" "$programs/ar" ;; esac
+        [ ! -f "$repo/needs.$name" ] || for need in $(cat "$repo/needs.$name"); do [ -f "$db/$need" ] || { : > "$db/$need"; : > "$db/.auto.$need"; }; done
+    done
+}
+gone() { # gone CLEAN: what removing takes: the packages, what needs them, and with CLEAN=1 what only they needed
+    for name in $(names); do
+        [ -f "$db/$name" ] || continue
+        echo "$name"
+        for file in "$repo"/needs.*; do
+            other="${file##*/needs.}"
+            [ -f "$db/$other" ] && [ "$other" != "$name" ] && grep -qw -- "$name" "$file" && echo "$other"
+        done
+        if [ "$1" = 1 ] && [ -f "$repo/needs.$name" ]; then for need in $(cat "$repo/needs.$name"); do [ ! -f "$db/.auto.$need" ] || echo "$need"; done; fi
+    done | sort -u
+}
+take() { for name in $(gone "$1"); do rm -f "$db/$name" "$db/.auto.$name"; case "$name" in rpm-build) rm -f "$programs/rpmbuild" ;; binutils) rm -f "$programs/ar" ;; esac; done; }
+file_argument() { for word in "$@"; do case "$word" in /*) echo "$word" ;; esac; done; }
+case "$me" in
+    sudo)
+        printf '%s\n' "$*" >> "$HOME/sudo-calls"
+        [ ! -f "$HOME/sudo-fails" ] || { echo "sudo: 3 incorrect password attempts" >&2; exit 1; }
+        exec "$@"
+        ;;
+    ldconfig) [ ! -f "$db/libxcrypt-compat" ] && [ ! -f "$db/libcrypt1" ] || printf '\tlibcrypt.so.1 (libc6,x86-64) => /lib64/libcrypt.so.1\n' ;;
+    rpm)
+        case "$1" in
+            -qa) (cd "$db" && ls) ;;
+            -qp) echo 1.0-1 ;;
+            -ql) [ -f "$db/Dopamine" ] && echo /opt/Dopamine/dopamine ;;
+            -q) [ -f "$db/Dopamine" ] && echo 1.0-1 ;;
+        esac
+        ;;
+    dnf|zypper)
+        clean=1
+        case "$me $all" in *clean_requirements_on_remove=False*) clean=0 ;; zypper*--clean-deps*) ;; zypper*) clean=0 ;; esac
+        case "$all" in
+            *'--dry-run'*) printf 'Reading installed packages...\n\nThe following packages are going to be REMOVED:\n  %s\n\n3 packages to remove.\n  -1.0 MiB\n' "$(gone $clean | tr '\n' ' ')" ;;
+            *--assumeno*)
+                printf 'Dependencies resolved.\n====\n Package   Arch    Version  Repository Size\n====\nRemoving:\n'
+                for name in $(gone $clean); do printf ' %s   x86_64  1.0  fedora  1 k\n' "$name"; done
+                printf '\nTransaction Summary:\n Removing:           3 packages\n Replacing:          0 packages\n'
+                exit 1
+                ;;
+            *remove*) take $clean ;;
+            *install*) if [ -n "$(file_argument "$@")" ]; then [ -f "$HOME/manager-fails" ] && exit 1; : > "$db/Dopamine"; else add; fi ;;
+        esac
+        ;;
+    pacman)
+        case "$1" in
+            -Qq) (cd "$db" && ls) ;;
+            -Q) [ -f "$db/Dopamine" ] && echo Dopamine 1.0-1 ;;
+            -Qlq) [ -f "$db/Dopamine" ] && echo /opt/Dopamine/dopamine ;;
+            -S) add ;;
+            -U) [ ! -f "$HOME/manager-fails" ] || exit 1; : > "$db/Dopamine" ;;
+            -R|-Rs)
+                clean=0; [ "$1" = -R ] || clean=1
+                all="$(names | grep -vx %n)"
+                case "$*" in *--print*) gone $clean ;; *) take $clean ;; esac
+                ;;
+        esac
+        ;;
+    apt)
+        case "$all" in
+            update) : > "$HOME/apt-updated" ;;
+            install*) if [ -n "$(file_argument "$@")" ]; then : > "$db/dopamine"; else add; fi ;;
+            *--auto-remove*) take 1 ;;
+            remove*) take 0 ;;
+        esac
+        ;;
+    apt-get) clean=0; case "$all" in *--auto-remove*) clean=1 ;; esac; gone $clean | sed 's/.*/Remv & [1.0]/' ;;
+    dpkg-query)
+        case "$all" in
+            *dopamine*) [ -f "$db/dopamine" ] && printf 'install ok installed|1.0' ;;
+            *) (cd "$db" && ls) | sed 's/^/installed /' ;;
+        esac
+        ;;
+esac
