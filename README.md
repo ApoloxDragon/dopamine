@@ -6,7 +6,7 @@
 >
 > - Downloads of this version: [github.com/ApoloxDragon/dopamine/releases](https://github.com/ApoloxDragon/dopamine/releases)
 > - This version's source: [github.com/ApoloxDragon/dopamine](https://github.com/ApoloxDragon/dopamine)
-> - Build and install it yourself on Linux or a Mac, with menus: [docs/INSTALL.md](docs/INSTALL.md)
+> - Build and install it yourself on Linux (Ubuntu, Debian, Mint, Fedora, openSUSE, Arch and their relatives) or a Mac, with menus: [docs/INSTALL.md](docs/INSTALL.md)
 > - **Original Dopamine by Digimezzo:** [github.com/digimezzo/dopamine](https://github.com/digimezzo/dopamine). Please report problems with this version on the fork, not on the original project.
 >
 > The rest of this page is the original Dopamine read-me.
