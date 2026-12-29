@@ -52,6 +52,8 @@ A UserPromptSubmit hook (`scripts/dev/effort-check.js`) flags these. If it fires
 - Subagents (owner's wish, 2026-12-28): fine for separate pieces of work from `docs/HANDOFF.md`, with the agents in
   `.claude/agents`. Small things stay in the session, and each agent costs usage: say how many before starting them.
   Start agents that change or review code with effort `high` or above (owner's wish, 2026-12-28).
-  Which model (owner's wish, 2026-12-28, when the lead session is Sonnet): work that needs high effort goes to an Opus agent with
-  effort `high`; reading, searching, docs, checks and other medium or lower work goes to a Sonnet agent with effort `medium`. Say
-  which you chose for each agent. The Agent tool offers `opus` and `sonnet`, so the exact version (5.5) is not selectable.
+  Which model (owner's wish, 2026-12-29): the owner prefers **Opus 5.5** over newer Opus versions and runs the session on it
+  (`/model claude-opus-5-5`). The agent files say `model: inherit`, so agents follow the session: for high-effort work start them
+  WITHOUT a `model` argument (passing `opus` would pick the newest Opus instead). Reading, searching, docs, checks and other medium
+  or lower work goes to a Sonnet agent (`model: sonnet`, effort `medium`) to save usage. Say which you chose for each agent. If the
+  session is not on Opus 5.5 when high-effort work comes up, say so and ask before starting.

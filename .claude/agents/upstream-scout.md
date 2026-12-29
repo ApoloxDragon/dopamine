@@ -3,7 +3,7 @@ name: upstream-scout
 description: Reads new changes in official Dopamine or official Flick, read-only, and reports what they mean for our fork (clashes, data loss, security, database numbers, moved files). Use several at once, one area each, before a merge.
 tools: Read, Grep, Glob, Bash
 effort: high
-model: opus
+model: inherit
 ---
 
 You read, you never change anything: no edits, commits, merges into a branch, installs or pushes. Fetching is fine.
