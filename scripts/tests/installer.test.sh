@@ -430,7 +430,7 @@ yes_if "a copy is installed" install_fake "$prefix"
 yes_if "with its files and marker" with_engine 'is_installed_copy "$1" && [ -f "$1/locales/de.pak" ] && [ -L "$1/link" ]' "$prefix"
 echo mine > "$prefix/my-song.flac"
 echo de2 > "$tmp/app/locales/de.pak"; rm -f -- "$tmp/app/link"
-yes_if "a newer copy replaces it" install_fake "$prefix" >/dev/null
+yes_if "a newer copy replaces it" install_fake "$prefix"
 yes_if "with the new files only" with_engine '[ "$(cat "$1/locales/de.pak")" = de2 ] && [ ! -L "$1/link" ]' "$prefix"
 yes_if "and a file of somebody else is kept" with_engine '[ "$(cat "$1".old.*/my-song.flac)" = mine ] && [ ! -e "$(echo "$1".old.*)/dopamine" ]' "$prefix"
 mkdir -p "$HOME/theirs/$app"; echo x > "$HOME/theirs/$app/file"
@@ -462,9 +462,9 @@ else
     before="$(listing)"
     for options in "--ref --upload-pack=x" "--ref" "--prefix /" "--prefix relative" "--prefix $HOME" "--mode nonsense" "--mode files" "--mode files --output /tmp --package exe" "--mode appimage --output /dev/null" "--assume-distro windows" "--assume-distro" "--repo http://x.org/a" "--nonsense"; do
         # shellcheck disable=SC2086 # the words are separate options
-        no_if "engine refuses: ${options//"$tmp"/}" "$shell" "$scripts/install-from-source.sh" $options --yes --check 2>&1
+        no_if "engine refuses: ${options//"$tmp"/}" "$shell" "$scripts/install-from-source.sh" $options --yes --check 2>/dev/null
     done
-    yes_if "engine check works" "$shell" "$scripts/install-from-source.sh" --mode user --check >/dev/null 2>&1
+    yes_if "engine check works" "$shell" "$scripts/install-from-source.sh" --mode user --check 2>/dev/null
     yes_if "nothing was changed by that" test "$before" = "$(listing)"
     refusal="$("$shell" "$scripts/dopamine-installer.sh" < /dev/null 2>&1)" && bad "the menus refuse to run without a terminal" || {
         case "$refusal" in *install-from-source.sh*) ok "the menus refuse to run without a terminal" ;; *) bad "the menus refuse to run without a terminal" ;; esac; }
