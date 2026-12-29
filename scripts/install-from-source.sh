@@ -527,17 +527,33 @@ removal_plan() {
     esac
 }
 
+same_list() { [ "$(printf '%s\n' "$1" | LC_ALL=C sort -u)" = "$(printf '%s\n' "$2" | LC_ALL=C sort -u)" ]; }
+
 # Removes the tools that this installer added, and nothing that was there before or that something else needs by now.
 remove_recorded_tools() {
-    local tools=() package plan clean=1 command=()
+    local tools=() free=() busy="" package plan clean=1 command=()
     while IFS= read -r package; do [ -z "$package" ] || tools=(${tools[@]+"${tools[@]}"} "$package"); done <<< "$(recorded_tools)"
     if [ "${#tools[@]}" = 0 ]; then ! is_tools_record || forget_tools; return 0; fi
 
-    # First without their helpers: exactly our packages must go, or something else has started to use them.
-    plan="$(removal_plan 0 "${tools[@]}" | LC_ALL=C sort -u)" || plan=""
-    if [ "$plan" != "$(printf '%s\n' "${tools[@]}" | LC_ALL=C sort -u)" ]; then
-        warn "the tools stay, because the check of what would be removed did not show exactly these: ${tools[*]}"
-        return 1
+    # First without their helpers: exactly our packages must go. If not, something else has started to use one of them, and then it is
+    # looked at one by one. What is in use stays, and is not ours to remove any more.
+    plan="$(removal_plan 0 "${tools[@]}")" || plan=""
+    if ! same_list "$plan" "$(printf '%s\n' "${tools[@]}")"; then
+        for package in "${tools[@]}"; do
+            plan="$(removal_plan 0 "$package")" || plan=""
+            case "$plan-$SYS_MANAGER" in -dnf|-zypper) warn "could not check what would be removed, so the tools stay"; return 1 ;; esac
+            # Ours may need each other: that is fine.
+            if [ -n "$plan" ] && [ -z "$(printf '%s\n' "$plan" | grep -vFx -- "$(printf '%s\n' "${tools[@]}")" || true)" ]; then
+                free=(${free[@]+"${free[@]}"} "$package")
+            else
+                busy="$busy $package"
+            fi
+        done
+        [ -z "$busy" ] || say "these stay, because other programs use them now:$busy"
+        if [ "${#free[@]}" = 0 ]; then forget_tools; return 0; fi
+        tools=("${free[@]}")
+        plan="$(removal_plan 0 "${tools[@]}")" || plan=""
+        same_list "$plan" "$(printf '%s\n' "${tools[@]}")" || { warn "could not check what would be removed, so the tools stay"; return 1; }
     fi
     # Then with the helpers that came with them: none of those may have been there before.
     plan="$(removal_plan 1 "${tools[@]}" | LC_ALL=C sort -u)" || plan=""
@@ -557,7 +573,7 @@ remove_recorded_tools() {
     esac
     say "this runs now: ${command[*]}"
     "${command[@]}" || true
-    if [ -n "$(recorded_tools)" ]; then return 1; fi
+    for package in "${tools[@]}"; do ! is_package_installed "$package" || return 1; done
     forget_tools
     say "removed the build tools: ${tools[*]}"
 }

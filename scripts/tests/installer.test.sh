@@ -296,8 +296,16 @@ SYSTEMS
 
     fresh_packages bash; as fedora 'install_tools rpm-build' > /dev/null
     : > "$HOME/packages/mock"; echo "rpm-build" > "$HOME/repository/needs.mock"
-    no_if "a tool that something new needs is not removed" as fedora remove_recorded_tools
-    yes_if "and both stay" test "$(package_list)" = "bash mock rpm-build "
+    as fedora remove_recorded_tools > /dev/null
+    yes_if "a tool that something new needs is not removed" test "$(package_list)" = "bash mock rpm-build "
+    fresh_packages bash; as fedora 'install_tools rpm-build' > /dev/null; touch "$HOME/sudo-fails"
+    no_if "a wrong password when removing" as fedora remove_recorded_tools
+    yes_if "everything stays, and the tools are still remembered" test "$(package_list)$(rm -f "$HOME/sudo-fails"; as fedora recorded_tools)" = "bash rpm-build rpm-build"
+
+    fresh_packages bash; as fedora 'install_tools gawk rpm-build libxcrypt-compat' > /dev/null
+    : > "$HOME/packages/other"; echo "gawk" > "$HOME/repository/needs.other"; rm -f -- "$HOME/repository/needs.mock"
+    yes_if "one tool is needed by something new: the others are removed" as fedora remove_recorded_tools
+    yes_if "and that one stays, and is not ours any more" test "$(package_list)$(ls "$record" 2>/dev/null)" = "bash gawk other "
 
     fresh_packages bash; touch "$HOME/sudo-fails"
     no_if "a wrong password" as fedora 'install_tools rpm-build'
