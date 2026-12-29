@@ -20,6 +20,10 @@ Digimezzo.
   music files).
 - Folders inside your music folders can be left out of your collection ("Exclude a subfolder" when you add a folder).
 - The backup of your ratings also keeps how often you played and skipped songs, and you can restore it.
+- Linux: an installer that builds Dopamine on your own computer, with simple menus. It recognises your system (Ubuntu, Debian,
+  Mint, Fedora, openSUSE, Arch and similar) and suggests the best way to install: a normal package for your system, one
+  file that runs by itself (AppImage), or a copy only for you. It asks before installing anything it needs, and can remove
+  those tools again afterwards. How to use it is in docs/INSTALL.md.
 - Dopamine can remember where you were in your lists (artists, albums, songs...) after you close and open it again
   (Settings, Behavior).
 - A "Preserve pitch" choice in the playback speed menu. It is off, so a faster song now also sounds higher, as on a record
