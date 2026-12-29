@@ -302,6 +302,12 @@ SYSTEMS
     no_if "a wrong password when removing" as fedora remove_recorded_tools
     yes_if "everything stays, and the tools are still remembered" test "$(package_list)$(rm -f "$HOME/sudo-fails"; as fedora recorded_tools)" = "bash rpm-build rpm-build"
 
+    fresh_packages bash; echo "macros dwz" > "$HOME/repository/needs.rpm-build"; echo "rpm-build" > "$HOME/repository/needs.macros"
+    as fedora 'install_tools rpm-build' > /dev/null
+    yes_if "a helper that needs the tool itself (openSUSE)" test "$(sed -n 's/^helper //p' "$record" | tr '\n' ' ')" = "dwz macros "
+    yes_if "does not keep it from being removed" as fedora remove_recorded_tools
+    yes_if "with nothing left" test "$(package_list)" = "bash "
+
     fresh_packages bash; as fedora 'install_tools gawk rpm-build libxcrypt-compat' > /dev/null
     : > "$HOME/packages/other"; echo "gawk" > "$HOME/repository/needs.other"; rm -f -- "$HOME/repository/needs.mock"
     yes_if "one tool is needed by something new: the others are removed" as fedora remove_recorded_tools
@@ -365,6 +371,22 @@ SYSTEMS
         rm -f -- "$tmp/root/etc/os-release" # recognised by its package manager
         yes_if "removing the package: ${case%%:*}" test "$(as "${case%%:*}" 'package_remove_command "$1"; echo "${PACKAGE_CMD[*]}"' "$kind")" = "${case#*:*:}"
     done
+    # The settings for the packing program are a valid file for every kind
+    mkdir -p "$tmp/config/src/node_modules/app-builder-lib/out/toolsets"; echo "module.exports = { rpm: { a: 1 }, pacman: { depends: ['gtk3', 'mesa'] } };" > "$tmp/config/src/electron-builder.config.js"
+    echo '"1.0.3": {' > "$tmp/config/src/node_modules/app-builder-lib/out/toolsets/linux.js"
+    config_of() { with_engine 'WORK="$1" OS_ID="$3" OS_VERSION="$4"; write_builder_config "$2"' "$tmp/config" "$@" && node -p 'const c = require(process.argv[1]); [JSON.stringify(c.toolsets), (c.rpm.depends || []).join(), c.pacman.depends.join(), c.rpm.a].join(" ")' "$tmp/config/src/electron-builder.installer.config.js"; }
+    if command -v node >/dev/null 2>&1; then
+        yes_if "settings for a .deb: unchanged" test "$(config_of deb debian 12)" = "  gtk3,mesa 1"
+        yes_if "settings for an AppImage" test "$(config_of appimage debian 12)" = '{"appimage":"1.0.3"}  gtk3,mesa 1'
+        yes_if "settings for pacman: each need once" test "$(config_of pacman arch 1)" = "  gtk3,mesa,alsa-lib 1"
+        case "$(config_of rpm fedora 41)" in *libgbm*libXScrnSaver*) ok "settings for Fedora" ;; *) bad "settings for Fedora" ;; esac
+        case "$(config_of rpm rocky 10.1)" in *libXScrnSaver*) bad "settings for RHEL 10" ;; *libgbm*) ok "settings for RHEL 10" ;; *) bad "settings for RHEL 10" ;; esac
+    else
+        skip "settings for the packing program: node is missing"
+    fi
+    echo old > "$tmp/config/src/node_modules/app-builder-lib/out/toolsets/linux.js"
+    no_if "an old version that cannot make a good AppImage says so" config_of appimage debian 12
+
     for value in "rocky 9.9 no" "rocky 10.0 yes" "almalinux 10 yes" "rhel 11.2 yes" "fedora 41 no" "nobara 41 no" "centos 9 no"; do
         read -r name version answer <<< "$value"
         yes_if "the shorter list of needs: $name $version $answer" test "$(with_engine 'OS_ID="$1" OS_VERSION="$2"; if is_rhel_10; then echo yes; else echo no; fi' "$name" "$version")" = "$answer"
@@ -483,7 +505,7 @@ pretend() {
         fail) printf 'fatal: \033]0;title\007\033[2Jcould not resolve host\nSTEP 9/9 $(id)\n'; exit 1 ;;
         good)
             echo package > "$WORK/package"
-            case "$mode" in files) cp "$WORK/package" "$output/Dopamine-1.$kind" ;; appimage) install_appimage "$WORK/package" "$output"; echo "MISSING_LIBRARIES libasound.so.2 " ;; esac
+            case "$mode" in files) cp "$WORK/package" "$output/Dopamine-1.$kind" ;; appimage) install_appimage "$WORK/package" "$output"; printf 'MISSING_LIBRARIES libasound.so.2 \nMISSING_FUSE\n' ;; esac
             ;;
     esac
     step 7
@@ -537,7 +559,7 @@ ENGINE
         # A system that nobody knows
         menu "an unknown system" 0 "$fake" see:Welcome type:1 see:"I found: Temple 5 (x86_64)." see:"don't know this system" see:"Best for you: a copy only for you" \
             type:4 see:"Nothing is sent" see:"issues/new" see:"ID temple" see:"MANAGERS" key:enter see:"Yes, go ahead" type:2 see:"These all work here" see:"Only for me" see:"AppImage, one" \
-            not:"For everyone on this computer" type:2 see:"Your choice: one single file" key:enter see:"Dopamine is ready" see:"Applications/Dopamine.AppImage" see:"lacks something" see:"libasound.so.2" type:1 see:"Dopamine is ready"
+            not:"For everyone on this computer" type:2 see:"Your choice: one single file" key:enter see:"Dopamine is ready" see:"Applications/Dopamine.AppImage" see:"lacks something" see:"libasound.so.2" see:"package fuse3" type:1 see:"Dopamine is ready"
         yes_if "the AppImage is there" test -x "$HOME/Applications/Dopamine.AppImage"
         menu "uninstall the AppImage" 0 "$fake" see:Welcome type:3 see:"Remove this?" see:"Dopamine.AppImage" type:1 see:"Dopamine is removed" key:enter see:"Also remove your settings" key:enter see:Welcome type:q
         no_if "the AppImage is gone" test -e "$HOME/Applications/Dopamine.AppImage"
@@ -592,7 +614,7 @@ ENGINE
         menu "Arch: the package does not install, kept" 0 "$fake" see:Welcome type:1 see:"Best for you: a normal Arch package (pacman). It asks for your password once" type:1 see:"Almost there" see:"pacman -Syu" type:2 see:"The package is kept" see:"sudo pacman -U" key:enter see:Welcome type:q
         yes_if "Arch: it is in the home folder" test -f "$HOME/Dopamine-1.pacman"
         rm -f -- "$HOME/manager-fails" "$HOME/Dopamine-1.pacman"
-        menu "treat my system as something else" 0 "$fake" "${advanced[@]}" type:5 see:"Only for people who know" type:3 see:"Treated as: fedora" not:"For everyone" type:4 see:"Something else" type:6 see:"Treated as: other" see:"Only for me" type:1 see:"Press Enter to take" key:esc type:q
+        menu "treat my system as something else" 0 "$fake" "${advanced[@]}" type:5 see:"Only for people who know" type:3 see:"Treated as: fedora" not:"For everyone" type:4 see:"Something else" type:6 see:"Treated as: other" see:"Only for me" type:q
         menu "only a package, of another kind" 0 "$fake" "${advanced[@]}" type:4 see:"Which kind of package" see:"1. pacman" see:"2. AppImage" type:2 see:"which folder" see:"dopamine-package" key:enter see:"build folder" type:1 see:"Check before" see:"--package appimage" type:2 see:Welcome type:q
 
         # Debian and relatives

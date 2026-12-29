@@ -447,7 +447,7 @@ installed_packages() { # the names of all installed packages, sorted
 is_package_installed() { installed_packages | grep -Fx -- "$1" >/dev/null; }
 
 # The record of what this installer added: one small file, written BEFORE installing, so that it is right even after a crash.
-#   dopamine installer tools, format 1 / manager dnf / tool rpm-build / before bash / before ... (everything that was there already)
+#   dopamine installer tools, format 1 / manager dnf / tool rpm-build / helper patch (came along with a tool) / before bash (was there already)
 TOOLS_HEADER="dopamine installer tools, format 1"
 tools_record() { printf '%s' "$(cache_home)/dopamine-installer-tools"; }
 is_tools_record() {
@@ -465,23 +465,36 @@ recorded_tools() { # the packages we added and that are still there, one per lin
         case "$installed" in *$'\n'"$package"$'\n'*) printf '%s\n' "$package" ;; esac
     done <<< "$(sed -n 's/^tool //p' "$(tools_record)")"
 }
+recorded_helpers() { ! is_tools_record || sed -n 's/^helper //p' "$(tools_record)"; }
 forget_tools() { rm -f -- "$(tools_record)"; }
 
 write_tools_record() { # write_tools_record PACKAGE...: these are about to be installed
-    local file new old package
+    local file new old helpers package
     file="$(tools_record)"
     if [ -e "$file" ] || [ -L "$file" ]; then [ -f "$file" ] && [ ! -L "$file" ] && [ -O "$file" ] || return 1; fi
     old="$(recorded_tools)" # still there from an earlier time, and still ours
+    helpers="$(recorded_helpers)"
     mkdir -p -- "$(cache_home)" || return 1
     new="$(mktemp "$file.XXXXXX")" || return 1
     {
         printf '%s\nmanager %s\n' "$TOOLS_HEADER" "$SYS_MANAGER"
         for package in $old "$@"; do printf 'tool %s\n' "$package"; done
+        [ -z "$helpers" ] || printf '%s\n' "$helpers" | sed 's/^/helper /'
         installed_packages | while IFS= read -r package; do
-            case $'\n'"$old"$'\n' in *$'\n'"$package"$'\n'*) ;; *) printf 'before %s\n' "$package" ;; esac
+            case $'\n'"$old"$'\n'"$helpers"$'\n' in *$'\n'"$package"$'\n'*) ;; *) printf 'before %s\n' "$package" ;; esac
         done
     } > "$new" || { rm -f -- "${new:?}"; return 1; }
     mv -f -- "$new" "$file" || { rm -f -- "${new:?}"; return 1; }
+}
+
+record_helpers() { # after installing: what is new and neither known nor one of the tools
+    local file package known
+    file="$(tools_record)"
+    is_tools_record || return 0
+    known=$'\n'"$(sed -n 's/^[a-z]* //p' "$file")"$'\n'
+    installed_packages | while IFS= read -r package; do
+        case "$known" in *$'\n'"$package"$'\n'*) ;; *) printf 'helper %s\n' "$package" ;; esac
+    done >> "$file"
 }
 
 install_tools() { # install_tools PACKAGE...: with the system's own package manager, in the foreground because of the password
@@ -500,7 +513,7 @@ install_tools() { # install_tools PACKAGE...: with the system's own package mana
         status=0
         sudo apt update && "${TOOLS_CMD[@]}" || status=$?
     fi
-    [ -n "$(recorded_tools)" ] || forget_tools
+    if [ -n "$(recorded_tools)" ]; then record_helpers; else forget_tools; fi
     return "$status"
 }
 
@@ -516,7 +529,7 @@ removal_plan() {
             ;;
         dnf)
             [ "$clean" = 1 ] || extra=(--setopt=clean_requirements_on_remove=False)
-            { LC_ALL=C sudo "$(dnf_name)" remove --assumeno ${extra[@]+"${extra[@]}"} "$@" 2>/dev/null || true; } | awk '/^ [^ ]/ && $2 != "Arch" && $2 != "Architecture" { print $1 }'
+            { LC_ALL=C sudo "$(dnf_name)" remove --assumeno ${extra[@]+"${extra[@]}"} "$@" 2>/dev/null || true; } | awk '/^ [^ ]/ && $2 != "Arch" && $2 != "Architecture" && $1 !~ /:$/ { print $1 }'
             ;;
         zypper)
             [ "$clean" = 0 ] || extra=(--clean-deps)
@@ -527,7 +540,13 @@ removal_plan() {
     esac
 }
 
-same_list() { [ "$(printf '%s\n' "$1" | LC_ALL=C sort -u)" = "$(printf '%s\n' "$2" | LC_ALL=C sort -u)" ]; }
+# is_our_plan PLAN PACKAGE...: everything named is in the plan, and the plan takes nothing but our tools and what came with them
+is_our_plan() {
+    local plan="$1" package
+    shift
+    for package in "$@"; do case $'\n'"$plan"$'\n' in *$'\n'"$package"$'\n'*) ;; *) return 1 ;; esac; done
+    [ -z "$(printf '%s\n' "$plan" | grep -vFx -- "$(recorded_tools; recorded_helpers)" || true)" ]
+}
 
 # Removes the tools that this installer added, and nothing that was there before or that something else needs by now.
 remove_recorded_tools() {
@@ -535,15 +554,14 @@ remove_recorded_tools() {
     while IFS= read -r package; do [ -z "$package" ] || tools=(${tools[@]+"${tools[@]}"} "$package"); done <<< "$(recorded_tools)"
     if [ "${#tools[@]}" = 0 ]; then ! is_tools_record || forget_tools; return 0; fi
 
-    # First without their helpers: exactly our packages must go. If not, something else has started to use one of them, and then it is
+    # First only them and what needs them: that must all be ours. If not, something else has started to use one of them, and then it is
     # looked at one by one. What is in use stays, and is not ours to remove any more.
     plan="$(removal_plan 0 "${tools[@]}")" || plan=""
-    if ! same_list "$plan" "$(printf '%s\n' "${tools[@]}")"; then
+    if ! is_our_plan "$plan" "${tools[@]}"; then
         for package in "${tools[@]}"; do
             plan="$(removal_plan 0 "$package")" || plan=""
             case "$plan-$SYS_MANAGER" in -dnf|-zypper) warn "could not check what would be removed, so the tools stay"; return 1 ;; esac
-            # Ours may need each other: that is fine.
-            if [ -n "$plan" ] && [ -z "$(printf '%s\n' "$plan" | grep -vFx -- "$(printf '%s\n' "${tools[@]}")" || true)" ]; then
+            if is_our_plan "$plan" "$package"; then
                 free=(${free[@]+"${free[@]}"} "$package")
             else
                 busy="$busy $package"
@@ -553,7 +571,7 @@ remove_recorded_tools() {
         if [ "${#free[@]}" = 0 ]; then forget_tools; return 0; fi
         tools=("${free[@]}")
         plan="$(removal_plan 0 "${tools[@]}")" || plan=""
-        same_list "$plan" "$(printf '%s\n' "${tools[@]}")" || { warn "could not check what would be removed, so the tools stay"; return 1; }
+        is_our_plan "$plan" "${tools[@]}" || { warn "could not check what would be removed, so the tools stay"; return 1; }
     fi
     # Then with the helpers that came with them: none of those may have been there before.
     plan="$(removal_plan 1 "${tools[@]}" | LC_ALL=C sort -u)" || plan=""
@@ -998,10 +1016,15 @@ write_builder_config() { # write_builder_config KIND
             change="config.toolsets = { ...config.toolsets, appimage: '1.0.3' };"
             ;;
         rpm)
-            # RHEL 10 and its relatives have no libXScrnSaver any more, and electron-builder's list asks for it. Dopamine starts without.
-            if is_rhel_10; then
-                change="config.rpm = { ...config.rpm, depends: ['gtk3', 'libnotify', 'nss', 'libXtst', 'xdg-utils', 'at-spi2-core', 'libuuid', 'alsa-lib', 'mesa-libgbm'] };"
-            fi
+            # electron-builder's own list, plus the two libraries it forgets (sound and graphics), which are named so that every rpm
+            # system finds them. RHEL 10 and its relatives have no libXScrnSaver any more; Dopamine starts without.
+            # The package also owns its folders, so that nothing is left of them after removing it.
+            change="config.rpm = { ...config.rpm, fpm: ['--rpm-auto-add-directories'], depends: ['gtk3', 'libnotify', 'nss', '(libXtst or libXtst6)',
+    'xdg-utils', 'at-spi2-core', '(libuuid or libuuid1)', 'libasound.so.2()(64bit)', 'libgbm.so.1()(64bit)'] };"
+            is_rhel_10 || change="$change config.rpm.depends.push('libXScrnSaver');"
+            ;;
+        pacman)
+            change="config.pacman = { ...config.pacman, depends: [...new Set([...((config.pacman || {}).depends || []), 'alsa-lib', 'mesa'])] };"
             ;;
     esac
     printf "const config = require('./electron-builder.config.js');\n%s\nmodule.exports = config;\n" "$change" > "$WORK/src/electron-builder.installer.config.js"
@@ -1274,9 +1297,8 @@ main() {
 
     step 7
     cd -- "$WORK/src/release"
-    if ! is_mac && [ "$mode" != files ]; then
-        why="$(missing_libraries "./$unpacked")"
-        case "$mode" in user|appimage) [ -z "$why" ] || printf 'MISSING_LIBRARIES %s\n' "$why" ;; esac
+    if ! is_mac; then
+        case "$mode" in user|appimage) why="$(missing_libraries "./$unpacked")"; [ -z "$why" ] || printf 'MISSING_LIBRARIES %s\n' "$why" ;; esac
     fi
     if [ "$mode" != user ]; then package="$(first_match "$(package_pattern "$kind")")" || die "the build has no package"; package="$PWD/${package#./}"; fi
     case "$mode" in
@@ -1289,6 +1311,10 @@ main() {
             ;;
         appimage)
             install_appimage "$package" "$output"
+            if ! command -v fusermount3 >/dev/null 2>&1 && ! command -v fusermount >/dev/null 2>&1; then
+                printf 'MISSING_FUSE\n'
+                warn "this system has no fusermount, which an AppImage needs. Install the package fuse3, or start it with --appimage-extract-and-run"
+            fi
             say "start it by opening that file. Remove it with: bash install-from-source.sh --uninstall --mode appimage --output $(printf '%q' "$output")"
             ;;
         files) copy_package "$package" "$output" ;;
@@ -1321,4 +1347,5 @@ main() {
 }
 
 # Only when run, not when dopamine-installer.sh or the tests read the functions. At the very end, so half a download does nothing.
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then main ${1+"$@"}; fi
+# The exit is read together with the start: nothing that happens to this file in the meantime can be run.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then main ${1+"$@"}; exit; fi

@@ -703,6 +703,9 @@ start_installation() { # everything after the last question
     if [ -n "$libraries" ]; then
         DONE_TEXT="$DONE_TEXT"$'\n'"Careful: your system lacks something that Dopamine needs to start: $(clean_message "$libraries"). A normal package would bring it along; otherwise add it with your system's own tool."
     fi
+    if grep -aq '^MISSING_FUSE$' "$LOG"; then
+        DONE_TEXT="$DONE_TEXT"$'\n'"Careful: AppImages need the small package fuse3, and your system does not have it. Add it with your system's own tool."
+    fi
     if [ "$INSTALL_KIND" != files ]; then
         DONE_TEXT="$DONE_TEXT"$'\n'"To remove it one day: start this installer again and choose \"Uninstall Dopamine\"."
     fi

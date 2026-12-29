@@ -54,7 +54,7 @@ case "$me" in
             *--assumeno*)
                 printf 'Dependencies resolved.\n====\n Package   Arch    Version  Repository Size\n====\nRemoving:\n'
                 for name in $(gone $clean); do printf ' %s   x86_64  1.0  fedora  1 k\n' "$name"; done
-                printf '\nTransaction Summary\n====\nRemove  3 Packages\n'
+                printf '\nTransaction Summary:\n Removing:           3 packages\n Replacing:          0 packages\n'
                 exit 1
                 ;;
             *remove*) take $clean ;;
