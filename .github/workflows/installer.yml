@@ -1,0 +1,34 @@
+name: Installer tests
+# The tests of the build-it-yourself installer (scripts/dopamine-installer.sh and install-from-source.sh, see docs/INSTALL.md).
+# They build and install nothing: package managers are pretended. A file of its own, because only a whole workflow can be limited
+# to the files that matter, and most changes don't touch these.
+on:
+    pull_request:
+        branches: [apolox-dev, apolox-master]
+        paths:
+            - 'scripts/*.sh'
+            - 'scripts/tests/**'
+            - 'docs/INSTALL.md'
+            - '.github/workflows/installer.yml'
+    push:
+        branches: [apolox-dev, apolox-master]
+        paths:
+            - 'scripts/*.sh'
+            - 'scripts/tests/**'
+            - 'docs/INSTALL.md'
+            - '.github/workflows/installer.yml'
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    installer_tests:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v4
+            - name: this must not be root, the installer refuses that
+              run: test "$(id -u)" != 0
+            - name: run the installer tests
+              run: bash scripts/tests/installer.test.sh
